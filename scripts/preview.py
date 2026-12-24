@@ -26,7 +26,8 @@ def main():
         NEXIS_DEMO_OTP="1",
         EXPO_NO_TELEMETRY="1",
     )
-    if "--install" in sys.argv or not (MOBILE / "node_modules" / "expo").is_dir():
+    required = ("expo", "expo-speech", "expo-speech-recognition")
+    if "--install" in sys.argv or any(not (MOBILE / "node_modules" / dep).is_dir() for dep in required):
         subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=MOBILE, check=True)
     subprocess.run([npm, "run", "export:web", "--", "--max-workers", "3"], cwd=MOBILE, check=True)
     static = partial(SimpleHTTPRequestHandler, directory=str(MOBILE / "dist"))

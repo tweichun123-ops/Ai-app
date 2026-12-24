@@ -1,5 +1,6 @@
 export type ChatMessage = {
   messageId: string;
+  mood?: Mood | null;
   role: 'user' | 'assistant';
   text: string;
   translation?: string;
@@ -10,6 +11,9 @@ export type ChatMessage = {
 export type Memory = { id: string; text: string; savedAt: string };
 export type Conversation = {
   sessionId: string;
+  prefs: { mood: boolean; greetings: boolean };
+  welcome: { day: string; text: string } | null;
+  timeline: Moment[];
   companion: { name: string; language: string; worn: string | null };
   messages: ChatMessage[];
   memories: Memory[];
@@ -21,4 +25,15 @@ export type Conversation = {
   };
 };
 
-export type ChatAction = 'start' | 'messages' | 'remember' | 'forget' | 'clear';
+export type ChatAction = 'start' | 'messages' | 'remember' | 'forget' | 'clear' | 'preferences' | 'dismiss' | 'pin' | 'unpin' | 'mood';
+
+export const moods = { happy: '开心', tired: '疲惫', anxious: '紧张', sad: '低落', angry: '生气' };
+export type Mood = keyof typeof moods;
+export type Moment = {
+  id: string; at: string; kind: 'first' | 'level' | 'call' | 'pin' | 'note';
+  text?: string; reply?: string; level?: number; seconds?: number; turns?: number;
+};
+export type VoiceTurn = {
+  turnId: string; userTranscript: string; assistantReply: string; translation: string;
+  engine: ChatMessage['engine']; mood?: Mood | null; correction?: ChatMessage['correction'];
+};

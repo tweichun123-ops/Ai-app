@@ -12,6 +12,7 @@ import secrets
 from urllib.parse import urlparse
 
 import chat
+import companion
 import storage
 
 from models import (
@@ -261,17 +262,7 @@ MCP_VOCAB_LEXICON = {
 }
 
 
-class MockMCPRealtimeLLM:
-    """模拟 MCP 方式接入的大模型实时会话层。"""
-
-    @staticmethod
-    def infer_reply(*, user_text: str, persona_name: str, learning_language: str) -> str:
-        if learning_language == "ja-JP":
-            return f"{persona_name}: いいね！『{user_text}』这个表达很自然，我们继续用日语说一遍。"
-        if learning_language == "ko-KR":
-            return f"{persona_name}: 좋아요! '{user_text}' 표현 좋아요. 이번엔 조금 더 자연스럽게 말해봐요."
-        return f"{persona_name}: Great line — '{user_text}'. Let's refine pronunciation and use it in a new context."
-
+class Vocabulary:
     @staticmethod
     def extract_vocab(*, text: str) -> list[dict]:
         lowered = text.lower()
@@ -435,6 +426,11 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "chat/remember": self.handle_chat,
                 "chat/forget": self.handle_chat,
                 "chat/clear": self.handle_chat,
+                "chat/preferences": self.handle_chat,
+                "chat/dismiss": self.handle_chat,
+                "chat/mood": self.handle_chat,
+                "chat/pin": self.handle_chat,
+                "chat/unpin": self.handle_chat,
                 "closet/try-on": self.handle_closet_try_on,
                 "closet/wear": self.handle_closet_wear,
                 "call/start": self.handle_call_start,
@@ -464,6 +460,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         user, session = self._require_user_auth(path)
         if user and session:
             session.status = "revoked"
+            if CALL_SESSIONS_BY_USER.get(user.user_id, {}).get("owner") == session.session_id:
+                CALL_SESSIONS_BY_USER.pop(user.user_id, None)
             self._send(200, {"data": {"loggedOut": True}})
 
     def handle_send_code(self):
@@ -716,11 +714,19 @@ class JsonHandler(BaseHTTPRequestHandler):
             return
         action = path.rsplit("/", 1)[1]
         persona = self._get_or_create_persona(user)
+        body = self._read_json() if self.command == "POST" else {}
         status, result = chat.handle(
             user, persona, USER_WORN_ITEM_BY_USER.get(user.user_id),
-            "send" if action == "messages" else action,
-            self._read_json() if self.command == "POST" else {},
+            "send" if action == "messages" else action, body,
         )
+        if status == 200 and action in ("preferences", "mood"):
+            for turn in CALL_SESSIONS_BY_USER.get(user.user_id, {}).get("turns", []):
+                if not result["data"]["prefs"]["mood"]:
+                    turn.pop("mood", None)
+                elif action == "mood" and turn["turnId"] == body.get("messageId"):
+                    turn["mood"] = body.get("mood")
+        if status == 200 and action == "clear":
+            CALL_SESSIONS_BY_USER.pop(user.user_id, None)
         if status == 200:
             result["data"]["companion"]["imageUrl"] = resolve_companion_image(persona)
         self._send(status, result)
@@ -823,86 +829,58 @@ class JsonHandler(BaseHTTPRequestHandler):
             return
 
         persona = self._get_or_create_persona(user)
-        call_session = {
-            "sessionId": generate_id("call"),
-            "userId": user.user_id,
-            "status": "active",
-            "mcp": {
-                "provider": "mock-mcp-llm",
-                "model": "mock-realtime-language-v1",
-                "transport": "http-stream-simulated",
-            },
-            "learningLanguage": persona.language,
-            "companion": {
-                "name": persona.avatar_name,
-                "imageUrl": resolve_companion_image(persona),
-            },
-            "turns": [],
-            "vocabTimeline": [],
-            "startedAt": now_iso(),
-        }
-        CALL_SESSIONS_BY_USER[user.user_id] = call_session
-        self._send(200, {"message": "实时通话已开始", "data": call_session})
+        state = storage.load_chat(user.user_id)
+        body = self._read_json()
+        if not state or body.get("sessionId") != state["sessionId"]:
+            return self._send(409, {"message": "请先打开当前聊天"})
+        call = dict(sessionId=generate_id("call"), chatId=state["sessionId"], status="active",
+                    learningLanguage=persona.language, turns=[], vocabTimeline=[], startedAt=now_iso(),
+                    owner=_session.session_id, transport="device-speech")
+        CALL_SESSIONS_BY_USER[user.user_id] = call
+        self._send(200, {"data": {"sessionId": call["sessionId"], "startedAt": call["startedAt"]}})
 
     def handle_call_stream_turn(self, path: str):
-        user, _session = self._require_user_auth(path)
+        user, login = self._require_user_auth(path)
         if not user:
             return
-        session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session or session.get("status") != "active":
-            return self._send(400, {"message": "请先开始实时通话"})
-
+        call = CALL_SESSIONS_BY_USER.get(user.user_id)
         body = self._read_json()
-        transcript = str(body.get("transcript", "")).strip()
-        is_final = bool(body.get("isFinal", True))
-        if not transcript:
-            return self._send(400, {"message": "transcript 不能为空"})
-
-        persona = self._get_or_create_persona(user)
-        assistant_reply = MockMCPRealtimeLLM.infer_reply(
-            user_text=transcript,
-            persona_name=persona.avatar_name,
-            learning_language=persona.language,
-        )
-        vocab_items = MockMCPRealtimeLLM.extract_vocab(text=transcript + " " + assistant_reply)
-
-        turn = {
-            "turnId": generate_id("turn"),
-            "userTranscript": transcript,
-            "assistantReply": assistant_reply,
-            "isFinal": is_final,
-            "createdAt": now_iso(),
-        }
-        session["turns"].append(turn)
-
-        for item in vocab_items:
-            session["vocabTimeline"].append({
-                "term": item["term"],
-                "meaning": item["meaning"],
-                "lang": item["lang"],
-                "type": item["type"],
-                "turnId": turn["turnId"],
-                "capturedAt": now_iso(),
-            })
-
-        self._send(
-            200,
-            {
-                "message": "实时回合处理成功",
-                "data": {
-                    "turn": turn,
-                    "assistantDelta": assistant_reply,
-                    "newVocab": vocab_items,
-                },
-            },
-        )
+        if (not call or call["status"] != "active" or call["owner"] != login.session_id
+                or call["sessionId"] != body.get("sessionId")):
+            return self._send(409, {"message": "通话已结束，请重新接通"})
+        if body.get("isFinal", True) is not True:
+            return self._send(200, {"data": {"isFinal": False}})
+        client_id = body.get("clientId")
+        if not isinstance(client_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", client_id):
+            return self._send(400, {"message": "缺少有效的通话轮次编号"})
+        previous = next((t for t in call["turns"] if t["clientId"] == client_id), None)
+        if previous:
+            if previous["userTranscript"] != str(body.get("transcript", "")).strip():
+                return self._send(409, {"message": "通话轮次编号已使用"})
+            return self._send(200, {"data": {"turn": previous}})
+        status, result = chat.handle(user, self._get_or_create_persona(user),
+                                     USER_WORN_ITEM_BY_USER.get(user.user_id), "send", {
+            "text": body.get("transcript"), "sessionId": call["chatId"],
+            "clientId": call["sessionId"] + "_" + client_id, "useModel": body.get("useModel") is True,
+        })
+        if status != 200:
+            return self._send(status, result)
+        msg = result["data"]["userMessage"]
+        reply = result["data"]["assistantMessage"]
+        turn = dict(turnId=msg["messageId"], clientId=client_id, userTranscript=msg["text"],
+                    assistantReply=reply["text"], translation=reply["translation"], mood=msg.get("mood"),
+                    correction=msg["correction"], engine=reply["engine"], isFinal=True, createdAt=now_iso())
+        call["turns"].append(turn)
+        vocab = Vocabulary.extract_vocab(text=msg["text"] + " " + reply["text"])
+        call["vocabTimeline"].extend({**item, "turnId": turn["turnId"], "capturedAt": now_iso()} for item in vocab)
+        self._send(200, {"data": {"turn": turn, "newVocab": vocab}})
 
     def handle_call_vocab_summary(self, path: str):
         user, _session = self._require_user_auth(path)
         if not user:
             return
         session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session:
+        if not session or session["owner"] != _session.session_id:
             return self._send(404, {"message": "通话会话不存在"})
 
         uniq = {}
@@ -916,20 +894,27 @@ class JsonHandler(BaseHTTPRequestHandler):
         if not user:
             return
         session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session:
+        if not session or session["owner"] != _session.session_id:
             return self._send(404, {"message": "通话会话不存在"})
-        self._send(200, {"data": session})
+        self._send(200, {"data": {k: v for k, v in session.items() if k != "owner"}})
 
     def handle_call_end(self, path: str):
         user, _session = self._require_user_auth(path)
         if not user:
             return
         session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session:
-            return self._send(404, {"message": "通话会话不存在"})
-        session["status"] = "ended"
-        session["endedAt"] = now_iso()
-        self._send(200, {"message": "通话已结束", "data": {"sessionId": session["sessionId"], "status": session["status"], "endedAt": session["endedAt"]}})
+        body = self._read_json()
+        if not session or session["sessionId"] != body.get("sessionId") or session["owner"] != _session.session_id:
+            return self._send(409, {"message": "找不到当前通话"})
+        if session["status"] == "active":
+            session.update(status="ended", endedAt=now_iso())
+            state = storage.load_chat(user.user_id)
+            if session["turns"] and state and state["sessionId"] == session["chatId"]:
+                seconds = max(0, int((_utc_now() - _parse_iso8601(session["startedAt"])).total_seconds()))
+                companion.add_event(state, dict(id=session["sessionId"], kind="call", at=session["endedAt"],
+                                                seconds=seconds, turns=len(session["turns"])))
+                storage.save_chat(user.user_id, state)
+        self._send(200, {"data": {"sessionId": session["sessionId"], "status": "ended", "endedAt": session["endedAt"]}})
 
     def handle_main_tabs(self):
         self._send(

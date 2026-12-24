@@ -8,6 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 files = [
+    "docs/mobile-preview-packaging.md", "backend/user-data-structure.md", "backend/companion.py", "mobile/assets/companions.jpg",
     "backend/chat.py", "backend/coach.py", "backend/storage.py", "scripts/local_ai.py",
     "README.md", "scripts/preview.py", "backend/demo_server.py", "backend/models.py",
     "backend/test_demo.py", "mobile/README.md", "mobile/App.tsx", "mobile/app.json",

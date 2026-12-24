@@ -1,4 +1,4 @@
-import type { ChatAction, Conversation } from '../types/chat';
+import type { ChatAction, Conversation, VoiceTurn } from '../types/chat';
 import { Platform } from 'react-native';
 import { CustomizationProfile } from '../types/customization';
 
@@ -34,7 +34,7 @@ export function errorText(error: unknown) {
 
 async function request<T>(path: string, body?: object, token?: string): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), path.endsWith('/chat/messages') ? 35000 : 12000);
+  const timer = setTimeout(() => controller.abort(), (path.endsWith('/chat/messages') || path.includes('/call/')) ? 35000 : 12000);
   try {
     const response = await fetch(base + '/api/' + path, {
       method: body ? 'POST' : 'GET',
@@ -79,6 +79,10 @@ export function userApi(login: Login, onExpired: () => void) {
       });
     },
     chat: (action: ChatAction, data: object = {}) => call<Conversation>('chat/' + action, data),
+    connect: (sessionId: string) => call<{ sessionId: string }>('call/start', { sessionId }),
+    turn: (sessionId: string, clientId: string, transcript: string, useModel: boolean) =>
+      call<{ turn: VoiceTurn }>('call/stream-turn', { sessionId, clientId, transcript, useModel, isFinal: true }),
+    hangUp: (sessionId: string) => call('call/end', { sessionId }),
     items: () => call<{ items: Outfit[] }>('closet/items'),
     preview: (itemCode: string) => call<{ itemCode: string }>('closet/try-on', { itemCode }),
     wear: (itemCode: string) => call<{ wornItemCode: string }>('closet/wear', { itemCode }),

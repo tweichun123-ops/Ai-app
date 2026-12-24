@@ -1,19 +1,21 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet,
-  Text, TextInput, View,
+  AppState, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet,
+  Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Character } from '../components/Character';
+import { Timeline } from '../components/Timeline';
 import { Portrait } from '../components/Portrait';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
-import { ChatAction, ChatMessage, Conversation, Memory } from '../types/chat';
+import { ChatAction, ChatMessage, Conversation, Memory, Mood, moods } from '../types/chat';
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
-type Panel = 'memory' | 'bond' | 'settings';
+type Panel = 'memory' | 'bond' | 'settings' | 'timeline' | 'mood' | 'portrait';
 const starters = [
   ['今天的心情', 'I had a long day at work.'],
   ['咖啡馆', 'Can I get an iced latte?'],
@@ -37,7 +39,8 @@ function Link({ label, onPress, disabled = false }: { label: string; onPress: ()
   );
 }
 
-function Bubble({ message: m, remember, practice, saved }: {
+function Bubble({ message: m, remember, practice, saved, pinned, pin, changeMood }: {
+  pinned: boolean; pin: () => void; changeMood?: () => void;
   message: ChatMessage; remember: () => void; practice: (text: string) => void; saved: boolean;
 }) {
   const [translate, setTranslate] = useState(false);
@@ -50,6 +53,8 @@ function Bubble({ message: m, remember, practice, saved }: {
         {translate && !!m.translation && <Text style={s.translation}>{m.translation}</Text>}
       </View>
       <View style={[s.row, mine && { justifyContent: 'flex-end' }]}>
+        {mine && changeMood && <Link label={m.mood ? '可能' + moods[m.mood] : '心情'} onPress={changeMood} />}
+        {mine && <Link label={pinned ? '已收藏' : '收藏'} disabled={pinned} onPress={pin} />}
         {mine ? <Link label={saved ? '已记住' : '记住'} disabled={saved} onPress={remember} />
           : <Link label={translate ? '收起译文' : '查看译文'} onPress={() => setTranslate(!translate)} />}
         {m.engine === 'fallback' && <Text style={s.tiny}>模型暂不可用 · 离线回复</Text>}
@@ -71,6 +76,7 @@ function Bubble({ message: m, remember, practice, saved }: {
 export function ChatScreen({ navigation }: Props) {
   const { api, profile, signOut } = useAccount();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const [data, setData] = useState<Conversation>();
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState('');
@@ -94,14 +100,24 @@ export function ChatScreen({ navigation }: Props) {
     let active = true;
     setBusy(true);
     setError('');
-    api.chat('start').then(result => {
+    api.chat('start', { offsetMinutes: -new Date().getTimezoneOffset() }).then(result => {
       if (active) setData(result);
     }).catch(e => {
       if (active) setError(errorText(e));
     }).finally(() => {
       if (active) setBusy(false);
     });
-    return () => { active = false; };
+    let lastHour = new Date().toDateString() + new Date().getHours();
+    function checkTime() {
+      const hour = new Date().toDateString() + new Date().getHours();
+      if (active && hour !== lastHour && !lock.current && AppState.currentState !== 'background') {
+        lastHour = hour;
+        setRetry(n => n + 1);
+      }
+    }
+    const clock = setInterval(checkTime, 60000);
+    const listener = AppState.addEventListener('change', status => { if (status === 'active') checkTime(); });
+    return () => { active = false; clearInterval(clock); listener.remove(); };
   }, [api, retry]));
 
   function open(next?: Panel, text = '', id?: string) {
@@ -127,6 +143,7 @@ export function ChatScreen({ navigation }: Props) {
         last.current = { text: '', id: '' };
         setPanel(undefined);
       }
+      if (action === 'mood') { setPanel(undefined); setEditing(undefined); }
       if (action === 'remember' || action === 'forget') {
         setNote('');
         setEditing(undefined);
@@ -169,8 +186,8 @@ export function ChatScreen({ navigation }: Props) {
       style={[s.root, { paddingTop: Math.max(insets.top, 15), paddingBottom: Math.max(insets.bottom, 12) }]}>
       <View style={s.frame}>
         <View style={s.header}>
-          <Pressable style={s.avatar} onPress={() => open('settings')} accessibilityLabel="聊天设置">
-            <Portrait profile={profile!} outfit={data?.companion.worn || undefined} />
+          <Pressable style={s.avatar} onPress={() => open('portrait')} accessibilityLabel="查看角色立绘">
+            {data?.companion.worn ? <Portrait profile={profile!} outfit={data.companion.worn} /> : <Character profile={profile!} />}
           </Pressable>
           <Pressable style={{ flex: 1 }} onPress={() => open('settings')}>
             <Text numberOfLines={1} style={s.title}>{data?.companion.name || 'Nexis'}</Text>
@@ -184,24 +201,45 @@ export function ChatScreen({ navigation }: Props) {
           <View style={s.track}><View style={[s.fill, { width: `${fraction * 100}%` }]} /></View>
           <Text style={s.tiny}>{bond.points}{bond.nextAt ? ' / ' + bond.nextAt : ' 分'}{bond.gain ? '   +' + bond.gain : ''}  ›</Text>
         </Pressable>}
+        <View style={s.actions}>
+          <Pressable style={s.call} disabled={busy || !data} onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel })}>
+            <Text style={s.callLabel}>语音通话</Text>
+          </Pressable>
+          <Pressable style={s.history} disabled={busy || !data} onPress={() => open('timeline')}>
+            <Text style={s.historyLabel}>共同回忆</Text>
+          </Pressable>
+        </View>
         <ScrollView ref={list} style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
           contentContainerStyle={s.thread}
           onScroll={({ nativeEvent: e }) => {
             follow.current = e.contentOffset.y + e.layoutMeasurement.height >= e.contentSize.height - 80;
           }} scrollEventThrottle={100}
-          onContentSizeChange={() => { if (follow.current) list.current?.scrollToEnd({ animated: false }); }}>
+          onContentSizeChange={() => {
+            if (data?.messages.length === 1 && !pending) list.current?.scrollTo({ y: 0, animated: false });
+            else if (follow.current) list.current?.scrollToEnd({ animated: false });
+          }}>
           {data && data.messages.length === 1 && (
             <View style={s.intro}>
-              <View style={s.hero}><Portrait profile={profile!} outfit={data.companion.worn || undefined} /></View>
-              <Text style={s.kicker}>N E X I S   ✦   {data.companion.language}</Text>
-              <Text style={s.heading}>{profile!.nickname}，今天想聊什么？</Text>
-              <Text style={s.note}>说错也没关系，随时可以再练一次。</Text>
+              <Pressable style={[s.hero, height < 760 && { width: 108, height: 126 }]} onPress={() => open('portrait')}><Character profile={profile!} /></Pressable>
+              {height >= 760 && <Text style={s.kicker}>N E X I S   ✦   {data.companion.language}</Text>}
+              {!data.welcome && <Text style={s.heading}>{profile!.nickname}，今天想聊什么？</Text>}
             </View>
           )}
+          {!!data?.welcome && data.messages.length === 1 && <View style={s.welcome}>
+            <Text style={[s.note, { flex: 1 }]}>{data.welcome.text}</Text>
+            <Link label="收起" onPress={() => act('dismiss')} />
+          </View>}
           {data?.messages.map(m => (
             <Bubble key={m.messageId} message={m} saved={data.memories.some(note => note.text === m.text)}
+              pinned={data.timeline.some(item => item.id === m.messageId)}
+              pin={() => act('pin', { messageId: m.messageId })}
+              changeMood={data.prefs.mood ? () => open('mood', '', m.messageId) : undefined}
               practice={fill} remember={() => open('memory', m.text)} />
           ))}
+          {!!data?.welcome && data.messages.length > 1 && !pending && <View style={s.welcome}>
+            <Text style={[s.note, { flex: 1 }]}>{data.welcome.text}</Text>
+            <Link label="收起" onPress={() => act('dismiss')} />
+          </View>}
           {!!pending && <View style={[s.bubble, s.mine, { alignSelf: 'flex-end', maxWidth: '90%' }]}>
             <Text style={[s.speech, { color: '#35152c' }]}>{pending}</Text>
           </View>}
@@ -231,11 +269,22 @@ export function ChatScreen({ navigation }: Props) {
         <KeyboardAvoidingView style={s.scrim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={[s.sheet, { paddingBottom: insets.bottom + 20 }]}>
             <View style={s.row}>
-              <Text style={[s.heading, { flex: 1 }]}>{panel === 'memory' ? '记忆本' : panel === 'bond' ? '我们的默契' : '聊天设置'}</Text>
+              <Text style={[s.heading, { flex: 1 }]}>{panel && ({ memory: '记忆本', bond: '我们的默契', settings: '聊天设置', timeline: '共同回忆', mood: '这句话的心情', portrait: data?.companion.name || '角色立绘' })[panel]}</Text>
               <Link label="完成" disabled={busy} onPress={() => open()} />
             </View>
             {warning}
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
+              {panel === 'portrait' && <View style={s.gallery}><Character profile={profile!} /></View>}
+              {panel === 'timeline' && data && <Timeline events={data.timeline} disabled={busy}
+                remove={messageId => act('unpin', { messageId })} />}
+              {panel === 'mood' && <>
+                <Text style={s.note}>根据这句话的文字推测，可能不准。可以改选或移除标记。</Text>
+                <View style={s.row}>
+                  {(Object.keys(moods) as Mood[]).map(key => <Pressable key={key} style={s.chip}
+                    onPress={() => act('mood', { messageId: editing, mood: key })}><Text style={s.chipText}>{moods[key]}</Text></Pressable>)}
+                </View>
+                <Link label="移除心情" onPress={() => act('mood', { messageId: editing, mood: null })} />
+              </>}
               {panel === 'memory' && <>
                 <Text style={s.note}>只有确认后才会写入记忆本，最多 20 条。删除记忆会重置模型上下文，原消息仍在聊天中。</Text>
                 <TextInput placeholder="例如，我喜欢冰美式" placeholderTextColor="#afa5c4" style={s.editor}
@@ -270,10 +319,16 @@ export function ChatScreen({ navigation }: Props) {
                   ? `开启后，${data.modelHost} 会处理本次输入、最近 8 条上下文、搭档偏好、亲密度阶段和最多 5 条相关记忆。模型回复与纠错可能有误。`
                   : '当前使用本地话题和常见英文纠错规则。用 --local-ai 启动预览可开启模型对话。'}</Text>
                 {!!data?.modelHost && <Link label={useModel ? '切换到离线练习' : '启用模型对话'} onPress={() => setModel(!useModel)} />}
+                <Text style={s.note}>心情提示来自文字和语音转写，可点消息下方的心情修改。关闭会移除历史标记。</Text>
+                <Link label={data?.prefs.mood ? '关闭心情提示' : '开启心情提示'}
+                  onPress={() => act('preferences', { mood: !data?.prefs.mood })} />
+                <Text style={s.note}>按设备时间，每天 7 点至 22 点在聊天页问候一次，不会发送系统通知。</Text>
+                <Link label={data?.prefs.greetings ? '关闭主动问候' : '开启主动问候'}
+                  onPress={() => act('preferences', { greetings: !data?.prefs.greetings })} />
                 <Link label="调整搭档" onPress={() => { open(); navigation.navigate('EditCompanion'); }} />
                 <Text style={s.note}>本地纠错只覆盖部分常见语法，未提示不代表完全正确。
                 </Text>
-                <Text style={s.note}>本机保留最近 40 轮对话。清空后无法恢复，记忆本和亲密度会保留。</Text>
+                <Text style={s.note}>本机保留最近 40 轮对话。清空后无法恢复，记忆本、亲密度和共同回忆会保留。已收藏的原文可在共同回忆中移除。</Text>
                 <Link disabled={busy} label={confirm === 'clear' ? '确认清空对话' : '清空对话'}
                   onPress={() => confirm === 'clear' ? act('clear') : setConfirm('clear')} />
                 <Link disabled={busy} label="退出登录" onPress={() => signOut().catch(e => setError(errorText(e)))} />
@@ -300,9 +355,16 @@ const s = StyleSheet.create({
   blush: { color: '#ffb2b7', fontSize: 14, fontWeight: '600' },
   track: { flex: 1, borderRadius: 8, height: 5, backgroundColor: '#494057' },
   fill: { backgroundColor: '#ff91a3', height: 5, borderRadius: 8 },
-  thread: { paddingVertical: 18, gap: 10 },
-  intro: { alignItems: 'center', gap: 10, paddingVertical: 16, marginBottom: 10 },
-  hero: { width: 128, height: 158, borderRadius: 64, overflow: 'hidden' },
+  actions: { flexDirection: 'row', gap: 10, paddingTop: 10 },
+  call: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 16, backgroundColor: '#ffb1b6' },
+  callLabel: { fontWeight: '700', color: '#3e1c2d' },
+  history: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 16, backgroundColor: '#372e47' },
+  historyLabel: { fontWeight: '600', color: '#f1def6' },
+  welcome: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, backgroundColor: '#32263c', borderRadius: 14 },
+  gallery: { alignSelf: 'center', width: '100%', maxWidth: 360, aspectRatio: 2 / 3, borderRadius: 22, overflow: 'hidden' },
+  thread: { paddingVertical: 12, gap: 10 },
+  intro: { alignItems: 'center', gap: 10, paddingVertical: 4, marginBottom: 4 },
+  hero: { width: 154, height: 192, borderRadius: 32, overflow: 'hidden' },
   kicker: { marginTop: 6, fontSize: 11, color: '#ffc3b5', letterSpacing: 1.3, fontWeight: '700' },
   heading: { color: '#fff3ea', fontSize: 20, lineHeight: 28, fontWeight: '700' },
   note: { color: '#d0c6dc', fontSize: 14, lineHeight: 22 },

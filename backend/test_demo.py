@@ -1,5 +1,6 @@
 """Exercise the real HTTP handler against a disposable local server."""
 from contextlib import redirect_stdout
+from datetime import datetime, timezone
 from http.client import HTTPConnection
 from http.server import HTTPServer
 import io
@@ -17,7 +18,7 @@ import demo_server as app
 class DemoTest(unittest.TestCase):
     def setUp(self):
         for store in (app.USERS_BY_PHONE, app.USERS_BY_ID, app.CODES_BY_PHONE,
-                      app.SESSIONS_BY_ID, app.USER_WORN_ITEM_BY_USER,
+                      app.SESSIONS_BY_ID, app.USER_WORN_ITEM_BY_USER, app.CALL_SESSIONS_BY_USER,
                       app.USER_TRYON_PREVIEW_BY_USER, app.AI_CUSTOMIZE_RECORDS_BY_USER):
             store.clear()
         directory = self.enterContext(TemporaryDirectory())
@@ -259,3 +260,114 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(correction("He go to school yesterday.")["corrected"], "He went to school yesterday.")
         self.assertEqual(correction("She don't like tea.")["corrected"], "She doesn't like tea.")
         self.assertEqual(correction("I want practice English.")["corrected"], "I want to practice English.")
+
+    def test_mood_detection_override_and_opt_out(self):
+        self.login()
+        self.chat("start", {})
+        for text, mood in (("I am not tired.", None), ("Are you happy?", None),
+                           ("我现在很紧张", "anxious"), ("I feel sad, but now I am happy", "happy"),
+                           ("好累", "tired"), ("😢", "sad"), ("I am furious", "angry")):
+            msg = self.chat("messages", {"text": text})["userMessage"]
+            self.assertEqual(msg["mood"], mood)
+        change = {"messageId": msg["messageId"], "mood": "happy"}
+        self.chat("mood", {**change, "mood": "unknown"}, 400)
+        self.chat("mood", change)
+        self.assertEqual(self.chat("session")["messages"][-2]["mood"], "happy")
+        self.chat("preferences", {"mood": "false"}, 400)
+        off = self.chat("preferences", {"mood": False})
+        self.assertTrue(all("mood" not in m for m in off["messages"]))
+        self.chat("mood", change, 400)
+        self.assertIsNone(self.chat("messages", {"text": "I'm tired."})["userMessage"]["mood"])
+
+    def test_daily_welcome_quiet_hours_dismiss_and_preferences(self):
+        self.login()
+        self.customize("小桃")
+
+        def visit(day, hour):
+            with patch("companion.datetime") as clock:
+                clock.now.return_value = datetime(2026, 3, day, hour, tzinfo=timezone.utc)
+                return self.chat("start", {"offsetMinutes": 480})["welcome"]
+
+        self.assertIsNone(visit(1, 14))  # 22:00
+        self.assertIsNone(visit(1, 22))
+        morning = visit(1, 23)
+        self.assertIn("早上好，小桃", morning["text"])
+        self.assertEqual(visit(2, 0), morning)
+        self.chat("dismiss", {})
+        self.assertIsNone(visit(2, 9))
+        self.chat("messages", {"text": "I am excited!"})
+        self.assertIn("好消息", visit(3, 10)["text"])
+        self.chat("preferences", {"greetings": False})
+        self.assertIsNone(visit(4, 1))
+        self.assertEqual(self.chat("session")["bond"]["points"], 3)
+
+    def test_timeline_pin_memory_milestone_and_clear(self):
+        self.login()
+        initial = self.chat("start", {})["timeline"]
+        self.assertEqual([e["kind"] for e in initial], ["first"])
+        self.chat("pin", {"messageId": "missing"}, 400)
+        for i in range(4):
+            reply = self.chat("messages", {"text": f"Let's talk {i}"})
+        pin = {"messageId": reply["userMessage"]["messageId"]}
+        self.chat("pin", pin)
+        self.chat("pin", pin)
+        note = self.chat("remember", {"text": "Coffee"})["memories"][0]
+        edited = self.chat("remember", {"memoryId": note["id"], "text": "Tea"})
+        self.assertEqual([e["text"] for e in edited["timeline"] if e["kind"] == "note"], ["Tea"])
+        self.chat("forget", {"memoryId": note["id"]})
+        self.chat("clear", {})
+        events = self.chat("session")["timeline"]
+        self.assertCountEqual([e["kind"] for e in events], ["first", "level", "pin"])
+        self.assertIn(initial[0], events)
+        saved = next(e for e in events if e["kind"] == "pin")
+        self.assertEqual(saved["reply"], reply["assistantMessage"]["text"])
+        self.assertNotIn(saved, self.chat("unpin", pin)["timeline"])
+
+    def test_voice_partial_final_retry_and_hangup(self):
+        self.login()
+        chat_id = self.chat("start", {})["sessionId"]
+        path = self.user + "/call/"
+        self.request(path + "start", {"sessionId": "stale"}, 409)
+        call_id = self.request(path + "start", {"sessionId": chat_id})["sessionId"]
+        call = {"sessionId": call_id}
+        endpoint = path + "stream-turn"
+        self.request(endpoint, {**call, "transcript": "I go", "isFinal": False})
+        self.assertEqual(len(self.chat("session")["messages"]), 1)
+        self.request(endpoint, {**call, "transcript": "no ID"}, 400)
+        data = dict(**call, clientId="turn1", isFinal=True, transcript=" I go to school yesterday. ")
+        turn = self.request(endpoint, data)["turn"]
+        self.assertEqual(turn["correction"]["corrected"], "I went to school yesterday.")
+        self.assertEqual(self.request(endpoint, data)["turn"], turn)
+        self.request(endpoint, {**data, "transcript": "other"}, 409)
+        self.assertEqual(self.chat("session")["bond"]["points"], 3)
+        self.request(endpoint, {**data, "clientId": "turn2", "transcript": "I am tired"})
+        self.assertEqual(self.request(path + "session")["turns"][-1]["mood"], "tired")
+        self.chat("preferences", {"mood": False})
+        self.assertNotIn("mood", self.request(path + "session")["turns"][-1])
+        self.request(path + "end", call)
+        self.request(path + "end", call)
+        self.request(endpoint, data, 409)
+        history = self.chat("session")
+        self.assertEqual(len(history["messages"]), 5)
+        self.assertEqual([e["turns"] for e in history["timeline"] if e["kind"] == "call"], [2])
+
+    def test_voice_isolation_empty_call_and_clear(self):
+        self.login()
+        path = self.user + "/call/"
+        start = {"sessionId": self.chat("start", {})["sessionId"]}
+        old = self.request(path + "start", start)
+        self.request(path + "end", old)
+        self.assertEqual(len(self.chat("session")["timeline"]), 1)
+        new = self.request(path + "start", start)
+        self.request(path + "end", old, 409)
+        self.assertNotIn("owner", self.request(path + "session"))
+        app.CODES_BY_PHONE.clear()  # Simulate a second device after the OTP cooldown.
+        self.login()
+        self.request(path + "session", status=404)
+        self.request(path + "vocab-summary", status=404)
+        self.request(path + "end", new, 409)
+        self.request(path + "stream-turn", {**new, "clientId": "1", "transcript": "hello"}, 409)
+        latest = self.request(path + "start", start)
+        self.chat("clear", start)
+        self.request(path + "end", latest, 409)
+        self.assertEqual(len(self.chat("session")["timeline"]), 1)

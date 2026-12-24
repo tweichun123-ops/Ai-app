@@ -11,6 +11,7 @@ import {
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Card } from '../components/Card';
 import { GradientButton } from '../components/GradientButton';
+import { Character } from '../components/Character';
 import { Portrait } from '../components/Portrait';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
@@ -36,9 +37,9 @@ const templates: { key: AvatarTemplate; label: string }[] = [
 ];
 
 const voices: { key: VoiceType; label: string }[] = [
-  { key: 'kr_soft', label: '韩系软糯' },
-  { key: 'jp_cool', label: '日系清冷' },
-  { key: 'en_deep', label: '欧美低沉磁性' },
+  { key: 'kr_soft', label: '轻柔舒缓' },
+  { key: 'jp_cool', label: '自然清晰' },
+  { key: 'en_deep', label: '低沉平稳' },
 ];
 
 const stepTitles = ['语言选择', '形象匹配', '性格设置', '声线与称呼', '确认搭档'];
@@ -155,7 +156,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
           {step === 3 && (
             <>
               <Card>
-                <Text style={styles.label}>声线偏好（演示）</Text>
+                <Text style={styles.label}>朗读风格（系统音色）</Text>
                 <View style={styles.rowWrap}>
                   {voices.map((v) => (
                     <ChoicePill
@@ -189,7 +190,11 @@ export function CustomizationWizardScreen({ navigation }: Props) {
         <ScrollView style={styles.right}>
           <Card glow style={{ flex: 1 }}>
             <Text style={styles.previewTitle}>形象预览</Text>
-            <View style={styles.previewImage}><Portrait profile={profile} /></View>
+            <View style={styles.previewImage}><Character profile={profile} /></View>
+            {step === 1 && <>
+              <Text style={styles.previewMeta}>换装形象 · 发色与体型</Text>
+              <View style={styles.previewImage}><Portrait profile={profile} /></View>
+            </>}
             <Text style={styles.previewName}>{selectedTemplate.label}</Text>
             <Text style={styles.previewMeta}>{languageOptions.find(o => o.key === profile.language)?.label} · {voices.find(o => o.key === profile.voice)?.label}</Text>
             <Text style={styles.previewMeta}>温柔 {profile.warmth} · 主动 {profile.initiative}</Text>

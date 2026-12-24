@@ -6,6 +6,7 @@ export type RootStackParamList = {
   CustomizationWizard: undefined;
   EditCompanion: undefined;
   Chat: undefined;
+  VoiceCall: { chatId: string; useModel: boolean };
   Wardrobe: undefined;
   OutfitDetail: { outfit: Outfit };
 };

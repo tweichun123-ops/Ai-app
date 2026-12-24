@@ -1,4 +1,5 @@
 """Bilingual practice with an optional server-side Chat Completions provider."""
+import companion
 import json
 import os
 import re
@@ -60,8 +61,6 @@ def local_reply(persona, text, memories, turns):
         return ("今日はどんな一日だった？", "今天过得怎么样？") if turns % 2 == 0 else ("その時、どう感じた？", "那时候你有什么感受？")
     if persona.language == "ko-KR":
         return ("오늘 하루는 어땠어?", "今天过得怎么样？") if turns % 2 == 0 else ("그때 기분이 어땠어?", "当时感觉怎么样？")
-    if re.search(r"tired|stress|sad|upset|累|难过|压力", text, re.I):
-        return "That sounds tough. Do you want to talk about it or take a quiet break?", "听起来有点辛苦。想聊聊，还是先安静地歇一会儿？"
     if re.search(r"order|i.d like|can i get|could i have", text, re.I):
         return "Of course. Is that for here or to go?", "当然。这里喝还是带走？"
     if re.search(r"coffee|latte|americano|咖啡|美式", text, re.I):
@@ -119,7 +118,7 @@ LOCAL_SCHEMA = {
 }
 
 
-def model_reply(config, persona, text, memories, history, stage):
+def model_reply(config, persona, text, memories, history, stage, mood=None):
     url, model, _ = config
     system = (
         "You are Nexis, a supportive AI language partner. Answer the latest message naturally in "
@@ -148,6 +147,8 @@ def model_reply(config, persona, text, memories, history, stage):
                 "nickname": prefs.get("nickname"), "stage": stage, "user_facts": memories,
             }, ensure_ascii=False)
         )
+    if mood:
+        system += f" Possibly {mood}. Respond empathetically, without assuming their feelings."
     messages = [{"role": "system", "content": system}]
     if local and persona.language == "en-US":
         messages += [
@@ -187,15 +188,18 @@ def model_reply(config, persona, text, memories, history, stage):
     return reply, field(payload, "translation", 1500), result
 
 
-def respond(persona, text, memories, history, stage, turns, use_model):
+def respond(persona, text, memories, history, stage, turns, use_model, mood=None):
     if asks_about_memory(text):
         reply, translation = local_reply(persona, text, memories, turns)
         return reply, translation, correction(text), "memory"
     if use_model and (config := provider()):
         try:
-            reply, translation, fix = model_reply(config, persona, text, memories, history, stage)
+            reply, translation, fix = model_reply(config, persona, text, memories, history, stage, mood)
             return reply, translation, fix, "model"
         except (OSError, ValueError, TypeError, KeyError, IndexError, HTTPException):
             pass
-    reply, translation = local_reply(persona, text, memories, turns)
+    if mood and persona.language == "en-US":
+        _, _, reply, translation = companion.MOODS[mood]
+    else:
+        reply, translation = local_reply(persona, text, memories, turns)
     return reply, translation, correction(text), "fallback" if use_model else "offline"

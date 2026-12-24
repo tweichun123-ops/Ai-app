@@ -20,6 +20,16 @@ npm run web -- --port 8081
 
 Web 和 iOS 模拟器默认连接 http://127.0.0.1:8000，Android 官方模拟器默认连接 http://10.0.2.2:8000。用 EXPO_PUBLIC_API_URL 指定后端根地址，不含 /api。NEXIS_WEB_ORIGINS 是后端允许的浏览器来源列表，英文逗号分隔，默认仅允许 localhost 和 127.0.0.1 的 http 8081 端口。原生客户端需要与 SDK 51 兼容的运行环境。
 
+## 语音开发与验收
+
+Web 使用浏览器 SpeechRecognition 或 webkitSpeechRecognition 和 speechSynthesis。先用本机预览验证，再试有麦克风的设备。系统服务可能需要联网，部分浏览器会限制自动朗读或重新开始收音。
+
+iOS 和 Android 通过 expo-speech-recognition 调系统识别，通过 expo-speech 朗读。Expo Go 缺少该识别模块。安装依赖后，在 mobile 目录使用配置好 Xcode 的 Mac 运行 `npx expo run:ios --device`，或在配置好 Android SDK 的电脑运行 `npx expo run:android --device`。权限描述和插件在 app.json 中，改动后需重建。示例应用 ID 为 com.nexis.languagecompanion，发布前应按实际签名配置调整。
+
+真机连接自有测试服务时，将 EXPO_PUBLIC_API_URL 设为设备能访问的后端地址，建议使用可信 HTTPS。独立后端可通过 NEXIS_HOST 指定受信任的局域网监听地址，禁止将演示验证码服务开放至公网。电脑一键预览固定在回环地址。Android USB 调试也可使用 `adb reverse tcp:8000 tcp:8000` 并设置 EXPO_PUBLIC_API_URL=http://127.0.0.1:8000。
+
+验收时检查拒绝授权后打字、临时字幕不入库、最后一句只发一次、朗读期间停止收音、打断和重听、切后台后手动恢复、挂断后聊天同步及时间线只增加一条摘要。通话采用逐轮请求，模型推理期间可以挂断，本机立即停止收音，已经提交的句子仍可能写入聊天。
+
 ## 接口行为
 
 - 登录和验证码使用 /api/auth。会话仅保存在内存。用户接口随请求发送 Bearer token，会话失效时回登录页，退出时撤销会话。
@@ -30,7 +40,7 @@ Web 和 iOS 模拟器默认连接 http://127.0.0.1:8000，Android 官方模拟�
 
 根目录的 `python scripts/preview.py --local-ai` 会使用本地 Qwen3-0.6B Q4_K_M 和 llama.cpp b11541。首次运行通过 npm 安装 tripilot-model-qwen@0.1.0-alpha.1，禁用安装脚本，校验模型和当前平台运行包的 SHA-256 后再启动。权重、运行文件及其许可和来源清单保留在本机缓存，仓库不分发模型。实测平台为 Linux x64。
 
-也可以在后端设置以下环境变量，运行不带 `--local-ai` 的预览，并在头像设置里主动启用模型。默认仍为离线练习。只有受信任的模型服务才能接收这些聊天内容。开启前检查界面显示的目标主机，服务商可能产生费用或留存数据。
+也可以在后端设置以下环境变量，运行不带 `--local-ai` 的预览，并点搭档名字，在设置里主动启用模型。默认仍为离线练习。只有受信任的模型服务才能接收这些聊天内容。开启前检查界面显示的目标主机，服务商可能产生费用或留存数据。
 
 | 后端变量 | 用途 |
 | --- | --- |
@@ -45,11 +55,18 @@ Web 和 iOS 模拟器默认连接 http://127.0.0.1:8000，Android 官方模拟�
 
 | 方法 | 路径末段 | 行为 |
 | --- | --- | --- |
-| POST | start | 恢复当前会话，首次访问时创建问候 |
+| POST | start | 恢复当前会话，offsetMinutes 传设备相对 UTC 的分钟数，决定每日问候时间 |
 | GET | session | 读取当前会话 |
 | POST | messages | 发送 text，最多 1000 字。clientId 用于最近 40 轮内重试去重，useModel 指定是否调用模型 |
 | POST | remember | 保存最多 160 字的 text，传 memoryId 时编辑 |
 | POST | forget | 删除指定 memoryId |
-| POST | clear | 清空对话并切换 sessionId，保留记忆和分数 |
+| POST | clear | 清空对话并切换 sessionId，保留记忆、共同回忆和分数 |
+| POST | preferences | mood 和 greetings 为可选布尔值，关闭心情提示将清除原有标记 |
+| POST | mood | messageId 指定用户消息，mood 为 happy、tired、anxious、sad、angry 或 null |
+| POST | dismiss | 收起当天问候 |
+| POST | pin 或 unpin | 通过用户消息的 messageId 收藏或移除一组问答 |
 
 写入时附上当前 sessionId 可防止已清空会话中的迟到请求写入新会话。全部分数由服务端计算。按北京时间自然日对内容去标点、去空格、忽略大小写后去重，至少两个有效字符得 2 分，包含两个连续英文字母再加 1 分，每日最多 30 分。累计 10、30、80、180 分时依次解锁新话题。
+
+
+聊天返回 prefs、welcome 和按时间倒序的 timeline。通话复用同一份会话、记忆、心情、纠错、亲密度与模型选项。通话接口详见[后端说明](../backend/user-data-structure.md)第 9 节。

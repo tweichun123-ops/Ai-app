@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GradientButton } from '../components/GradientButton';
-import { Portrait } from '../components/Portrait';
+import { Character } from '../components/Character';
 import { defaultProfile } from '../types/customization';
 import { ApiError, errorText, login, sendCode } from '../services/api';
 import { useSession } from '../services/session';
@@ -50,7 +50,7 @@ export function LoginScreen() {
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
         <View style={s.form}>
           <Text style={s.brand}>Nexis   ✦</Text>
-          <View style={s.art}><Portrait profile={defaultProfile} /></View>
+          <View style={s.art}><Character profile={defaultProfile} /></View>
           <Text style={s.title}>从一句 Hello 开始</Text>
           <Text style={s.note}>选一位合拍的搭档，聊日常，也练口语。</Text>
           <TextInput editable={!busy} value={phone} onChangeText={value => {

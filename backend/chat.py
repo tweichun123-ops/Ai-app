@@ -5,6 +5,7 @@ import os
 import re
 
 import coach
+import companion
 import storage
 from models import generate_id, now_iso
 
@@ -98,17 +99,23 @@ def send(state, persona, body):
     stage = progress(state)["label"]
     recent = messages[state["contextStart"]:][-8:]
     notes = relevant_notes(state["memories"], text)
+    mood = companion.detect(text) if state["prefs"]["mood"] else None
     reply, translation, fix, engine = coach.respond(
-        persona, text, notes, recent, stage, len(messages) // 2, body.get("useModel") is True)
+        persona, text, notes, recent, stage, len(messages) // 2, body.get("useModel") is True, mood)
     user = dict(messageId=generate_id("msg"), role="user", text=text, clientId=turn_id,
-                createdAt=now_iso(), correction=fix)
+                createdAt=now_iso(), correction=fix, mood=mood)
     assistant = dict(messageId=generate_id("msg"), role="assistant", text=reply, translation=translation,
                      createdAt=now_iso(), engine=engine)
     messages.extend([user, assistant])
     if len(messages) > MAX_TURNS * 2 + 1:
         del messages[1:3]
         state["contextStart"] = max(1, state["contextStart"] - 2)
-    return user, assistant, progress(state, text)["gain"]
+    state.pop("welcome", None)
+    bond = progress(state, text)
+    if bond["label"] != stage:
+        companion.add_event(state, dict(id=f"level-{bond['level']}", at=now_iso(), kind="level",
+                                        level=bond["level"], text=bond["label"]))
+    return user, assistant, bond["gain"]
 
 
 def handle(user, persona, worn, action, body):
@@ -120,15 +127,21 @@ def handle(user, persona, worn, action, body):
         start(state, persona)
     if body.get("sessionId", state["sessionId"]) != state["sessionId"]:
         return 409, {"message": "会话已更新，请重新打开聊天"}
+    companion.initialize(state)
     extra = {}
     gain = 0
     try:
-        if action == "send":
+        if action == "start":
+            companion.welcome(state, persona, body.get("offsetMinutes"))
+        elif action in ("preferences", "mood", "pin", "unpin", "dismiss"):
+            companion.change(state, action, body)
+        elif action == "send":
             u, a, gain = send(state, persona, body)
             extra = dict(userMessage=u, assistantMessage=a)
         elif action in ("remember", "forget"):
             update_memories(state, action, body)
         elif action == "clear":
+            state.pop("welcome", None)
             start(state, persona)
     except ValueError as error:
         return 400, {"message": "请输入有效内容并检查长度" if str(error) == "text" else str(error)}
@@ -141,6 +154,7 @@ def handle(user, persona, worn, action, body):
         "companion": {"name": persona.avatar_name, "language": persona.language,
                       "personaId": persona.persona_id, "accent": persona.accent, "worn": worn},
         "messages": state["messages"], "memories": state["memories"], "bond": {**bond, "gain": gain},
+        "timeline": companion.timeline(state), "prefs": state["prefs"], "welcome": state.get("welcome"),
         "modelHost": config[2] if config else None,
         "localModel": bool(config and config[2] == "127.0.0.1" and os.getenv("NEXIS_LOCAL_AI") == "1"),
     }}

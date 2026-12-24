@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { LoginScreen } from '../screens/LoginScreen';
 import { SubscriptionScreen } from '../screens/SubscriptionScreen';
 import { CustomizationWizardScreen } from '../screens/CustomizationWizardScreen';
+import { VoiceCallScreen } from '../screens/VoiceCallScreen';
 import { ChatScreen } from '../screens/ChatScreen';
 import { WardrobeScreen } from '../screens/WardrobeScreen';
 import { OutfitDetailScreen } from '../screens/OutfitDetailScreen';
@@ -29,6 +30,7 @@ function Routes() {
         ) : (
           <>
             <Stack.Screen name="Chat" component={ChatScreen} />
+            <Stack.Screen name="VoiceCall" component={VoiceCallScreen} />
             <Stack.Screen name="Wardrobe" component={WardrobeScreen} />
             <Stack.Screen name="OutfitDetail" component={OutfitDetailScreen} />
             <Stack.Screen name="EditCompanion" component={CustomizationWizardScreen} />
