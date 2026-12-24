@@ -1,0 +1,146 @@
+"""Account-scoped conversation, explicit long-term memories and daily progress."""
+from datetime import datetime, timedelta, timezone
+import hashlib
+import os
+import re
+
+import coach
+import storage
+from models import generate_id, now_iso
+
+STAGES = [(0, "初识"), (10, "熟悉"), (30, "默契"), (80, "知心"), (180, "挚友")]
+LIMIT = 30
+MAX_TURNS = 40
+MAX_NOTES = 20
+
+
+def today():
+    return datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+
+
+def progress(state, text=None):
+    day = today()
+    if state.get("day") != day:
+        state.update(day=day, earned=0, seen=[])
+    gain = 0
+    if text and state["earned"] < LIMIT:
+        normalized = re.sub(r"[\W_]+", "", text.casefold())
+        key = hashlib.sha256(normalized.encode()).hexdigest()
+        if len(normalized) >= 2 and key not in state["seen"]:
+            gain = min(2 + int(bool(re.search("[A-Za-z]{2,}", text))), LIMIT - state["earned"])
+            state["seen"].append(key)
+            state["earned"] += gain
+            state["points"] += gain
+    level = max(i for i, (start, _) in enumerate(STAGES) if start <= state["points"])
+    start, label = STAGES[level]
+    next_at, next_label = STAGES[level + 1] if level + 1 < len(STAGES) else (None, None)
+    return dict(level=level + 1, label=label, points=state["points"], start=start,
+                nextAt=next_at, nextLabel=next_label, earned=state["earned"], limit=LIMIT, gain=gain)
+
+
+def greeting(persona):
+    text, translation = {
+        "en-US": ("How was your day? Tell me one little thing that made you smile.", "今天过得怎么样？说件让你笑出来的小事吧。"),
+        "ko-KR": ("오늘 하루는 어땠어?", "今天过得怎么样？"),
+        "ja-JP": ("今日はどんな一日だった？", "今天过得怎么样？"),
+    }[persona.language]
+    return dict(messageId=generate_id("msg"), role="assistant", text=text,
+                translation=translation, createdAt=now_iso())
+
+
+def start(state, persona):
+    state.update(sessionId=generate_id("chat"), messages=[greeting(persona)], createdAt=now_iso(),
+                 contextStart=1)
+
+
+def update_memories(state, action, body):
+    entries = state["memories"]
+    note_id = body.get("memoryId")
+    previous = next((m for m in entries if m["id"] == note_id), None)
+    if note_id is not None and not previous:
+        raise ValueError("这条记忆已不存在，请刷新")
+    if action == "forget":
+        if not previous:
+            raise ValueError("请选择要删除的记忆")
+        entries.remove(previous)
+    else:
+        text = coach.field(body, "text", 160)
+        if any(m["text"].casefold() == text.casefold() and m != previous for m in entries):
+            raise ValueError("已经记住这句话了")
+        if previous:
+            entries.remove(previous)
+        if len(entries) >= MAX_NOTES:
+            raise ValueError("记忆本已满，请先删除一条")
+        entries.insert(0, {"id": note_id or generate_id("note"), "text": text, "savedAt": now_iso()})
+    # Never reintroduce a removed or edited note through previous turns.
+    state["contextStart"] = len(state["messages"])
+
+
+def relevant_notes(entries, text):
+    def tokens(s):
+        return set(re.findall(r"[a-z]{3,}|[\u4e00-\u9fff]", s.lower())) - {"the", "you", "and", "what", "that"}
+    words = tokens(text)
+    ranked = sorted(entries, key=lambda m: len(tokens(m["text"]) & words), reverse=True)
+    return [m["text"] for m in ranked[:5]]
+
+
+def send(state, persona, body):
+    text = coach.field(body, "text", 1000)
+    turn_id = body.get("clientId", generate_id("turn"))
+    if not isinstance(turn_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", turn_id):
+        raise ValueError("消息编号无效")
+    messages = state["messages"]
+    for i, m in enumerate(messages):
+        if m.get("clientId") == turn_id:
+            if m["text"] != text:
+                raise ValueError("不能重复使用同一消息编号")
+            return m, messages[i+1], 0
+    stage = progress(state)["label"]
+    recent = messages[state["contextStart"]:][-8:]
+    notes = relevant_notes(state["memories"], text)
+    reply, translation, fix, engine = coach.respond(
+        persona, text, notes, recent, stage, len(messages) // 2, body.get("useModel") is True)
+    user = dict(messageId=generate_id("msg"), role="user", text=text, clientId=turn_id,
+                createdAt=now_iso(), correction=fix)
+    assistant = dict(messageId=generate_id("msg"), role="assistant", text=reply, translation=translation,
+                     createdAt=now_iso(), engine=engine)
+    messages.extend([user, assistant])
+    if len(messages) > MAX_TURNS * 2 + 1:
+        del messages[1:3]
+        state["contextStart"] = max(1, state["contextStart"] - 2)
+    return user, assistant, progress(state, text)["gain"]
+
+
+def handle(user, persona, worn, action, body):
+    state = storage.load_chat(user.user_id)
+    if state is None:
+        if action != "start":
+            return 404, {"message": "请先开始聊天"}
+        state = dict(memories=[], points=0)
+        start(state, persona)
+    if body.get("sessionId", state["sessionId"]) != state["sessionId"]:
+        return 409, {"message": "会话已更新，请重新打开聊天"}
+    extra = {}
+    gain = 0
+    try:
+        if action == "send":
+            u, a, gain = send(state, persona, body)
+            extra = dict(userMessage=u, assistantMessage=a)
+        elif action in ("remember", "forget"):
+            update_memories(state, action, body)
+        elif action == "clear":
+            start(state, persona)
+    except ValueError as error:
+        return 400, {"message": "请输入有效内容并检查长度" if str(error) == "text" else str(error)}
+    bond = progress(state)
+    if action != "session":
+        storage.save_chat(user.user_id, state)
+    config = coach.provider()
+    return 200, {"data": {
+        **extra, "userId": user.user_id, "sessionId": state["sessionId"], "createdAt": state["createdAt"],
+        "companion": {"name": persona.avatar_name, "language": persona.language,
+                      "personaId": persona.persona_id, "accent": persona.accent, "worn": worn},
+        "messages": state["messages"], "memories": state["memories"], "bond": {**bond, "gain": gain},
+        "modelHost": config[2] if config else None,
+        "localModel": bool(config and config[2] == "127.0.0.1" and os.getenv("NEXIS_LOCAL_AI") == "1"),
+    }}

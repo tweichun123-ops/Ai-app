@@ -5,6 +5,7 @@ export type RootStackParamList = {
   Subscription: undefined;
   CustomizationWizard: undefined;
   EditCompanion: undefined;
+  Chat: undefined;
   Wardrobe: undefined;
   OutfitDetail: { outfit: Outfit };
 };

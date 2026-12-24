@@ -183,7 +183,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
           )}
 
           {!!error && <Text style={{ color: '#ffadb9' }}>{error}</Text>}
-          <GradientButton disabled={busy} title={busy ? '请稍候…' : step < 4 ? '下一步 →' : '保存并进入衣橱'} onPress={onNext} />
+          <GradientButton disabled={busy} title={busy ? '请稍候…' : step < 4 ? '下一步 →' : saved ? '保存调整' : '保存并开始聊天'} onPress={onNext} />
         </ScrollView>
 
         <ScrollView style={styles.right}>

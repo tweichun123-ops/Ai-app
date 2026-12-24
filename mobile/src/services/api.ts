@@ -1,3 +1,4 @@
+import type { ChatAction, Conversation } from '../types/chat';
 import { Platform } from 'react-native';
 import { CustomizationProfile } from '../types/customization';
 
@@ -33,7 +34,7 @@ export function errorText(error: unknown) {
 
 async function request<T>(path: string, body?: object, token?: string): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
+  const timer = setTimeout(() => controller.abort(), path.endsWith('/chat/messages') ? 35000 : 12000);
   try {
     const response = await fetch(base + '/api/' + path, {
       method: body ? 'POST' : 'GET',
@@ -77,6 +78,7 @@ export function userApi(login: Login, onExpired: () => void) {
         personalityTags: tags.length ? tags : ['gentle_kind'],
       });
     },
+    chat: (action: ChatAction, data: object = {}) => call<Conversation>('chat/' + action, data),
     items: () => call<{ items: Outfit[] }>('closet/items'),
     preview: (itemCode: string) => call<{ itemCode: string }>('closet/try-on', { itemCode }),
     wear: (itemCode: string) => call<{ wornItemCode: string }>('closet/wear', { itemCode }),

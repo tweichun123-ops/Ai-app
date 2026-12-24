@@ -11,6 +11,9 @@ import re
 import secrets
 from urllib.parse import urlparse
 
+import chat
+import storage
+
 from models import (
     AIAppearanceConfig,
     AICompanionCustomizationRecord,
@@ -29,7 +32,6 @@ USERS_BY_ID: dict[str, User] = {}
 CODES_BY_PHONE: dict[str, VerificationCode] = {}
 SESSIONS_BY_ID: dict[str, LoginSession] = {}
 AI_CUSTOMIZE_RECORDS_BY_USER: dict[str, list[AICompanionCustomizationRecord]] = {}
-CHAT_SESSIONS_BY_USER: dict[str, dict] = {}
 
 SUPPORTED_LANGUAGE_OPTIONS = {
     "en-US": "英语",
@@ -290,18 +292,8 @@ class MockMCPRealtimeLLM:
             uniq[row["term"]] = row
         return list(uniq.values())
 
-class MockChatAIClient:
-    @staticmethod
-    def reply(*, persona_name: str, personality_hint: str, user_text: str, language: str) -> str:
-        if language == "ja-JP":
-            return f"ねぇ、{user_text}って言ってくれて嬉しいよ。{persona_name}として、もっとそばにいるね。"
-        if language == "ko-KR":
-            return f"{user_text} 라고 해줘서 고마워. {persona_name}로서 더 다정하게 곁에 있을게."
-        return f"I heard you say '{user_text}'. As {persona_name}, I'll support your goals with a warm and respectful tone: {personality_hint}."
-
-
 def iso_after(minutes: int) -> str:
-    return (datetime.utcnow() + timedelta(minutes=minutes)).replace(microsecond=0).isoformat() + "Z"
+    return (_utc_now() + timedelta(minutes=minutes)).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def resolve_companion_image(persona: AICompanionPersona) -> str:
@@ -438,8 +430,11 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "appearance-customization": self.handle_customize_appearance,
                 "personality-customization": self.handle_customize_personality,
                 "companion-customization": self.handle_customize_companion,
-                "chat/start": self.handle_chat_start,
-                "chat/messages": self.handle_chat_message,
+                "chat/start": self.handle_chat,
+                "chat/messages": self.handle_chat,
+                "chat/remember": self.handle_chat,
+                "chat/forget": self.handle_chat,
+                "chat/clear": self.handle_chat,
                 "closet/try-on": self.handle_closet_try_on,
                 "closet/wear": self.handle_closet_wear,
                 "call/start": self.handle_call_start,
@@ -460,7 +455,7 @@ class JsonHandler(BaseHTTPRequestHandler):
             "closet/items": self.handle_closet_items,
             "closet/preview": self.handle_closet_preview,
             "customization-records": self.handle_records,
-            "chat/session": self.handle_chat_session,
+            "chat/session": self.handle_chat,
             "call/session": self.handle_call_session,
             "call/vocab-summary": self.handle_call_vocab_summary,
         })
@@ -522,9 +517,15 @@ class JsonHandler(BaseHTTPRequestHandler):
             return self._send(400, {"message": "请先同意用户协议和隐私政策"})
 
         user = USERS_BY_PHONE.get(phone)
-        is_new_user = user is None
+        is_new_user = False
         if user is None:
-            user = User(user_id=generate_id("usr"), phone=phone)
+            user, worn = storage.restore(phone)
+            if user is None:
+                is_new_user = True
+                user = User(user_id=generate_id("usr"), phone=phone)
+                storage.save_account(user, None)
+            if worn:
+                USER_WORN_ITEM_BY_USER[user.user_id] = worn
             USERS_BY_PHONE[phone] = user
             USERS_BY_ID[user.user_id] = user
 
@@ -609,6 +610,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         persona = self._get_or_create_persona(user)
         persona.avatar_name = avatar_name
         persona.appearance = appearance
+        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
         user.updated_at = now_iso()
 
         self._send(200, {"message": "外观定制已保存", "data": {"userId": user.user_id, "appearance": asdict(appearance)}})
@@ -642,6 +644,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         persona = self._get_or_create_persona(user)
         persona.personality_profile = personality
         persona.personality_tags = [preset_code]
+        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
         user.updated_at = now_iso()
 
         self._send(200, {"message": "性格定制已保存", "data": {"userId": user.user_id, "personality": asdict(personality)}})
@@ -688,6 +691,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         persona.customized_at = now_iso()
 
         user.profile.onboarding_completed = True
+        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
         user.updated_at = now_iso()
 
         customize_record = AICompanionCustomizationRecord(record_id=generate_id("acr"), user_id=user.user_id, persona=deepcopy(persona))
@@ -706,102 +710,20 @@ class JsonHandler(BaseHTTPRequestHandler):
             },
         )
 
-    def handle_chat_start(self, path: str):
+    def handle_chat(self, path: str):
         user, _session = self._require_user_auth(path)
         if not user:
             return
-
+        action = path.rsplit("/", 1)[1]
         persona = self._get_or_create_persona(user)
-        companion_image_url = resolve_companion_image(persona)
-        personality_preview = "温柔陪伴"
-        if persona.personality_profile is not None:
-            personality_preview = persona.personality_profile.preset_name
-
-        session_id = generate_id("chat")
-        greeting = {
-            "messageId": generate_id("msg"),
-            "role": "assistant",
-            "text": "ねぇ、こっち見て。その笑顔、すごく可愛いよ。",
-            "translation": "呐，看着我。那个笑容，真的很可爱。",
-            "createdAt": now_iso(),
-        }
-
-        chat_session = {
-            "sessionId": session_id,
-            "userId": user.user_id,
-            "companion": {
-                "personaId": persona.persona_id,
-                "name": persona.avatar_name,
-                "imageUrl": companion_image_url,
-                "language": persona.language,
-                "accent": persona.accent,
-                "personalityPreview": personality_preview,
-            },
-            "uiMode": "communication",
-            "layout": {
-                "style": "full-screen-call",
-                "showLiveTag": True,
-                "showGlassOverlay": True,
-                "showBottomControls": True,
-            },
-            "todayVocab": [
-                {"word": "かわちい", "meaning": "Cute / Lovely (Slang)"},
-                {"word": "ね", "meaning": "Right? / Hey (Particle)"},
-                {"word": "推し", "meaning": "My Fave / Idol"},
-            ],
-            "messages": [greeting],
-            "createdAt": now_iso(),
-        }
-        CHAT_SESSIONS_BY_USER[user.user_id] = chat_session
-
-        self._send(200, {"message": "聊天已开始", "data": chat_session})
-
-    def handle_chat_message(self, path: str):
-        user, _session = self._require_user_auth(path)
-        if not user:
-            return
-        chat_session = CHAT_SESSIONS_BY_USER.get(user.user_id)
-        if not chat_session:
-            return self._send(400, {"message": "请先调用 /chat/start 开始聊天"})
-
-        body = self._read_json()
-        user_text = str(body.get("text", "")).strip()
-        if not user_text:
-            return self._send(400, {"message": "text 不能为空"})
-
-        persona = self._get_or_create_persona(user)
-        personality_hint = persona.archetype
-        if persona.personality_profile is not None:
-            personality_hint = persona.personality_profile.preset_name
-
-        assistant_text = MockChatAIClient.reply(
-            persona_name=persona.avatar_name,
-            personality_hint=personality_hint,
-            user_text=user_text,
-            language=persona.language,
+        status, result = chat.handle(
+            user, persona, USER_WORN_ITEM_BY_USER.get(user.user_id),
+            "send" if action == "messages" else action,
+            self._read_json() if self.command == "POST" else {},
         )
-
-        user_msg = {"messageId": generate_id("msg"), "role": "user", "text": user_text, "createdAt": now_iso()}
-        assistant_msg = {
-            "messageId": generate_id("msg"),
-            "role": "assistant",
-            "text": assistant_text,
-            "createdAt": now_iso(),
-        }
-        chat_session["messages"].append(user_msg)
-        chat_session["messages"].append(assistant_msg)
-
-        self._send(200, {"message": "发送成功", "data": {"userMessage": user_msg, "assistantMessage": assistant_msg}})
-
-    def handle_chat_session(self, path: str):
-        user, _session = self._require_user_auth(path)
-        if not user:
-            return
-        session = CHAT_SESSIONS_BY_USER.get(user.user_id)
-        if not session:
-            return self._send(404, {"message": "聊天会话不存在"})
-        self._send(200, {"data": session})
-
+        if status == 200:
+            result["data"]["companion"]["imageUrl"] = resolve_companion_image(persona)
+        self._send(status, result)
 
     def handle_closet_items(self, path: str):
         user, _session = self._require_user_auth(path)
@@ -890,6 +812,7 @@ class JsonHandler(BaseHTTPRequestHandler):
             return self._send(404, {"message": "服装不存在"})
 
         USER_WORN_ITEM_BY_USER[user.user_id] = item_code
+        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
         user.updated_at = now_iso()
         self._send(200, {"message": "穿戴成功", "data": {"userId": user.user_id, "wornItemCode": item_code, "wornItemName": item["name"]}})
 

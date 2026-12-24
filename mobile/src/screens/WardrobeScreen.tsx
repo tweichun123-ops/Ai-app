@@ -55,7 +55,7 @@ export function WardrobeScreen({ navigation }: Props) {
   return (
     <ScrollView style={{ backgroundColor: '#171425' }} contentContainerStyle={s.page}>
       <View style={s.bar}>
-        <Text style={s.brand}>Nexis   ✦</Text>
+        <Pressable onPress={() => navigation.goBack()}><Text style={s.link}>← 聊天</Text></Pressable>
         <Pressable disabled={busy} onPress={() => navigation.navigate('EditCompanion')}><Text style={s.link}>调整搭档</Text></Pressable>
         <Pressable disabled={busy} onPress={() => choose()}><Text style={s.link}>退出登录</Text></Pressable>
       </View>

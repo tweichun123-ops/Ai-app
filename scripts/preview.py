@@ -1,5 +1,7 @@
 """Build the Expo Web demo, then serve the app and API on loopback only."""
+from contextlib import nullcontext
 from functools import partial
+from local_ai import local_ai
 from http.server import HTTPServer, SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
@@ -28,7 +30,8 @@ def main():
         subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=MOBILE, check=True)
     subprocess.run([npm, "run", "export:web", "--", "--max-workers", "3"], cwd=MOBILE, check=True)
     static = partial(SimpleHTTPRequestHandler, directory=str(MOBILE / "dist"))
-    with HTTPServer(("127.0.0.1", 8000), JsonHandler) as api, \
+    model = local_ai(npm) if "--local-ai" in sys.argv else nullcontext()
+    with model, HTTPServer(("127.0.0.1", 8000), JsonHandler) as api, \
             ThreadingHTTPServer(("127.0.0.1", 8081), static) as web:
         Thread(target=api.serve_forever, daemon=True).start()
         print("Open http://127.0.0.1:8081/ — demo codes appear here. Ctrl+C to stop.", flush=True)

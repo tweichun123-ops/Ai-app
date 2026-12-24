@@ -25,3 +25,31 @@ Web 和 iOS 模拟器默认连接 http://127.0.0.1:8000，Android 官方模拟�
 - 登录和验证码使用 /api/auth。会话仅保存在内存。用户接口随请求发送 Bearer token，会话失效时回登录页，退出时撤销会话。
 - companion-customization 一次提交 language、avatarCode、personalityTags 和可选 preferences。偏好包含 hairColor、bodyType、四个 0–100 的整数、voice 及最长 24 字的 nickname。
 - closet/items 读取穿戴状态，closet/try-on 仅预览，closet/wear 才保存。预览以接口返回的 itemCode 选择本地 SVG 图层，无外部图片请求。
+
+## 聊天、记忆和亲密度
+
+根目录的 `python scripts/preview.py --local-ai` 会使用本地 Qwen3-0.6B Q4_K_M 和 llama.cpp b11541。首次运行通过 npm 安装 tripilot-model-qwen@0.1.0-alpha.1，禁用安装脚本，校验模型和当前平台运行包的 SHA-256 后再启动。权重、运行文件及其许可和来源清单保留在本机缓存，仓库不分发模型。实测平台为 Linux x64。
+
+也可以在后端设置以下环境变量，运行不带 `--local-ai` 的预览，并在头像设置里主动启用模型。默认仍为离线练习。只有受信任的模型服务才能接收这些聊天内容。开启前检查界面显示的目标主机，服务商可能产生费用或留存数据。
+
+| 后端变量 | 用途 |
+| --- | --- |
+| NEXIS_CHAT_URL | 兼容 Chat Completions 的完整 HTTPS 地址，包括 /v1/chat/completions。本机回环地址允许 HTTP |
+| NEXIS_CHAT_MODEL | 模型标识，需要支持 JSON 对象输出 |
+| NEXIS_CHAT_KEY | 可选 Bearer 密钥，只在后端环境设置，不要使用 EXPO_PUBLIC_ 前缀 |
+| NEXIS_DB | 可选 SQLite 文件位置，须位于 Web 静态目录之外 |
+
+外部模型应返回 reply、translation 和 correction。无修改时 correction 为 null，有修改时提供 corrected 和 reason。服务失败或响应格式不符合要求时会退回本地规则。聊天服务为单进程串行演示，模型生成期间其他请求可能需要等待。
+
+所有聊天接口均位于 `/api/users/{user_id}/chat/` 下，要求当前用户的 Bearer 令牌。
+
+| 方法 | 路径末段 | 行为 |
+| --- | --- | --- |
+| POST | start | 恢复当前会话，首次访问时创建问候 |
+| GET | session | 读取当前会话 |
+| POST | messages | 发送 text，最多 1000 字。clientId 用于最近 40 轮内重试去重，useModel 指定是否调用模型 |
+| POST | remember | 保存最多 160 字的 text，传 memoryId 时编辑 |
+| POST | forget | 删除指定 memoryId |
+| POST | clear | 清空对话并切换 sessionId，保留记忆和分数 |
+
+写入时附上当前 sessionId 可防止已清空会话中的迟到请求写入新会话。全部分数由服务端计算。按北京时间自然日对内容去标点、去空格、忽略大小写后去重，至少两个有效字符得 2 分，包含两个连续英文字母再加 1 分，每日最多 30 分。累计 10、30、80、180 分时依次解锁新话题。

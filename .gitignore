@@ -7,3 +7,7 @@ artifacts/
 mobile/dist/
 mobile/.expo/
 mobile/.env*
+backend/.data/
+*.sqlite3*
+.env
+.env.*

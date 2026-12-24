@@ -52,7 +52,7 @@ export function LoginScreen() {
           <Text style={s.brand}>Nexis   ✦</Text>
           <View style={s.art}><Portrait profile={defaultProfile} /></View>
           <Text style={s.title}>从一句 Hello 开始</Text>
-          <Text style={s.note}>选一位合拍的语言搭档，定制他的声音与穿搭。</Text>
+          <Text style={s.note}>选一位合拍的搭档，聊日常，也练口语。</Text>
           <TextInput editable={!busy} value={phone} onChangeText={value => {
             setPhone(value); setWait(0); setCode(''); setMessage('');
           }} keyboardType="phone-pad" maxLength={11} placeholder="11 位测试号码" placeholderTextColor="#b7adc3" style={s.input} />
@@ -64,7 +64,7 @@ export function LoginScreen() {
             </Pressable>
           </View>
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)}>
-            <Text style={s.note}>{consent ? '☑' : '☐'}  我同意演示使用协议和隐私说明。仅用虚构号码，数据在服务重启后清空。</Text>
+            <Text style={s.note}>{consent ? '☑' : '☐'}  我同意演示使用协议和隐私说明。仅用虚构号码，聊天、记忆及偏好保存在本机。</Text>
           </Pressable>
           {!!message && <Text accessibilityLiveRegion="polite" style={s.accent}>{message}</Text>}
           <GradientButton title={busy ? '请稍候…' : '进入 Nexis  →'} onPress={() => submit(false)} disabled={busy} />
