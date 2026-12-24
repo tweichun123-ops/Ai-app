@@ -1,0 +1,44 @@
+"""Build the Expo Web demo, then serve the app and API on loopback only."""
+from functools import partial
+from http.server import HTTPServer, SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from threading import Thread
+
+ROOT = Path(__file__).resolve().parents[1]
+MOBILE = ROOT / "mobile"
+sys.path.insert(0, str(ROOT / "backend"))
+from demo_server import JsonHandler
+
+
+def main():
+    npm = shutil.which("npm")
+    if not npm:
+        sys.exit("Install Node.js with npm before starting the preview.")
+    os.environ.update(
+        EXPO_PUBLIC_API_URL="http://127.0.0.1:8000",
+        NEXIS_WEB_ORIGINS="http://127.0.0.1:8081,http://localhost:8081",
+        NEXIS_DEMO_OTP="1",
+        EXPO_NO_TELEMETRY="1",
+    )
+    if "--install" in sys.argv or not (MOBILE / "node_modules" / "expo").is_dir():
+        subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=MOBILE, check=True)
+    subprocess.run([npm, "run", "export:web", "--", "--max-workers", "3"], cwd=MOBILE, check=True)
+    static = partial(SimpleHTTPRequestHandler, directory=str(MOBILE / "dist"))
+    with HTTPServer(("127.0.0.1", 8000), JsonHandler) as api, \
+            ThreadingHTTPServer(("127.0.0.1", 8081), static) as web:
+        Thread(target=api.serve_forever, daemon=True).start()
+        print("Open http://127.0.0.1:8081/ — demo codes appear here. Ctrl+C to stop.", flush=True)
+        try:
+            web.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            api.shutdown()
+
+
+if __name__ == "__main__":
+    main()

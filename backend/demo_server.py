@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import logging
+import os
 import re
 import secrets
 from urllib.parse import urlparse
@@ -54,6 +56,39 @@ SUPPORTED_AVATAR_CODES = {
         "default_image_url": "https://mock.ai.local/avatar/british-gentleman.png",
     },
 }
+# Keep the original avatars available to older clients as well.
+MOBILE_TEMPLATES = {
+    "kr_college": ("韩系大学生", "College student"),
+    "jp_senior": ("日系温柔学长", "Senior student"),
+    "us_executive": ("欧美商务精英", "Executive"),
+    "sunny_athlete": ("阳光运动型", "Athlete"),
+    "artistic_musician": ("艺术系音乐人", "Musician"),
+    "gentle_researcher": ("理工温柔研究员", "Researcher"),
+}
+for code, (name, archetype) in MOBILE_TEMPLATES.items():
+    SUPPORTED_AVATAR_CODES[code] = {
+        "name": name, "archetype": archetype, "accent": "Standard",
+        "default_image_url": f"https://mock.ai.local/avatar/{code}.png",
+    }
+
+
+def valid_preferences(value: object) -> bool:
+    choices = {
+        "hairColor": ("black", "brown", "gold"),
+        "bodyType": ("slim", "fit", "broad"),
+        "voice": ("kr_soft", "jp_cool", "en_deep"),
+    }
+    metrics = ("warmth", "initiative", "humor", "possessiveness")
+    if not isinstance(value, dict) or set(value) != {*choices, *metrics, "nickname"}:
+        return False
+    return (
+        all(value[key] in options for key, options in choices.items())
+        and all(type(value[key]) is int and 0 <= value[key] <= 100 for key in metrics)
+        and isinstance(value["nickname"], str)
+        and 0 < len(value["nickname"].strip()) <= 24
+    )
+
+
 SUPPORTED_PERSONALITY_TAGS = {
     "gentle_kind": "温润如玉",
     "cool_dominant": "霸道冷峻",
@@ -281,9 +316,26 @@ def resolve_companion_image(persona: AICompanionPersona) -> str:
 
 
 class JsonHandler(BaseHTTPRequestHandler):
+    def _cors(self):
+        origin = self.headers.get("Origin")
+        if origin and origin in os.getenv(
+            "NEXIS_WEB_ORIGINS", "http://localhost:8081,http://127.0.0.1:8081"
+        ).split(","):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
     def _send(self, code: int, payload: dict):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
+        self._cors()
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -294,7 +346,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         if length <= 0:
             return {}
         raw = self.rfile.read(length)
-        return json.loads(raw.decode("utf-8"))
+        body = json.loads(raw.decode("utf-8"))
+        return body if isinstance(body, dict) else {}
 
     @staticmethod
     def _extract_user_id_from_path(path: str) -> str | None:
@@ -365,69 +418,67 @@ class JsonHandler(BaseHTTPRequestHandler):
             )
         return user.profile.ai_companion
 
+    def _route_user(self, path: str, routes: dict):
+        match = re.fullmatch(r"/api/users/[^/]+(?:/(.+))?", path)
+        if match:
+            route = routes.get(match[1] or "")
+            if route:
+                # Each handler verifies the bearer token and its user scope.
+                return route(path)
+        self._send(404, {"message": "Not Found"})
+
     def do_POST(self):
         path = urlparse(self.path).path
-        if path.startswith("/api/users/"):
-            user, _session = self._require_user_auth(path)
-            if user is None:
-                return
-        if path == "/api/auth/send-code":
-            return self.handle_send_code()
-        if path == "/api/auth/login":
-            return self.handle_login()
-        if path.startswith("/api/users/") and path.endswith("/appearance-customization"):
-            return self.handle_customize_appearance(path)
-        if path.startswith("/api/users/") and path.endswith("/personality-customization"):
-            return self.handle_customize_personality(path)
-        if path.startswith("/api/users/") and path.endswith("/companion-customization"):
-            return self.handle_customize_companion(path)
-        if path.startswith("/api/users/") and path.endswith("/chat/start"):
-            return self.handle_chat_start(path)
-        if path.startswith("/api/users/") and path.endswith("/closet/try-on"):
-            return self.handle_closet_try_on(path)
-        if path.startswith("/api/users/") and path.endswith("/closet/wear"):
-            return self.handle_closet_wear(path)
-        if path.startswith("/api/users/") and path.endswith("/chat/messages"):
-            return self.handle_chat_message(path)
-        if path.startswith("/api/users/") and path.endswith("/call/start"):
-            return self.handle_call_start(path)
-        if path.startswith("/api/users/") and path.endswith("/call/stream-turn"):
-            return self.handle_call_stream_turn(path)
-        if path.startswith("/api/users/") and path.endswith("/call/end"):
-            return self.handle_call_end(path)
-        self._send(404, {"message": "Not Found"})
+        try:
+            if path == "/api/auth/send-code":
+                return self.handle_send_code()
+            if path == "/api/auth/login":
+                return self.handle_login()
+            return self._route_user(path, {
+                "appearance-customization": self.handle_customize_appearance,
+                "personality-customization": self.handle_customize_personality,
+                "companion-customization": self.handle_customize_companion,
+                "chat/start": self.handle_chat_start,
+                "chat/messages": self.handle_chat_message,
+                "closet/try-on": self.handle_closet_try_on,
+                "closet/wear": self.handle_closet_wear,
+                "call/start": self.handle_call_start,
+                "call/stream-turn": self.handle_call_stream_turn,
+                "call/end": self.handle_call_end,
+                "logout": self.handle_logout,
+            })
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._send(400, {"message": "请求内容格式错误"})
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if path.startswith("/api/users/"):
-            user, _session = self._require_user_auth(path)
-            if user is None:
-                return
         if path == "/api/app/main-tabs":
             return self.handle_main_tabs()
-        if path.startswith("/api/users/") and path.endswith("/vip/plans"):
-            return self.handle_vip_plans(path)
-        if path.startswith("/api/users/") and path.endswith("/closet/items"):
-            return self.handle_closet_items(path)
-        if path.startswith("/api/users/") and path.endswith("/closet/preview"):
-            return self.handle_closet_preview(path)
-        if path.startswith("/api/users/") and path.endswith("/customization-records"):
-            return self.handle_records(path)
-        if path.startswith("/api/users/") and path.endswith("/chat/session"):
-            return self.handle_chat_session(path)
-        if path.startswith("/api/users/") and path.endswith("/call/session"):
-            return self.handle_call_session(path)
-        if path.startswith("/api/users/") and path.endswith("/call/vocab-summary"):
-            return self.handle_call_vocab_summary(path)
-        if path.startswith("/api/users/"):
-            return self.handle_get_user(path)
-        self._send(404, {"message": "Not Found"})
+        return self._route_user(path, {
+            "": self.handle_get_user,
+            "vip/plans": self.handle_vip_plans,
+            "closet/items": self.handle_closet_items,
+            "closet/preview": self.handle_closet_preview,
+            "customization-records": self.handle_records,
+            "chat/session": self.handle_chat_session,
+            "call/session": self.handle_call_session,
+            "call/vocab-summary": self.handle_call_vocab_summary,
+        })
+
+    def handle_logout(self, path: str):
+        user, session = self._require_user_auth(path)
+        if user and session:
+            session.status = "revoked"
+            self._send(200, {"data": {"loggedOut": True}})
 
     def handle_send_code(self):
         body = self._read_json()
         phone = str(body.get("phone", "")).strip()
         if len(phone) < 11 or not phone.isdigit():
             return self._send(400, {"message": "手机号格式不正确"})
+
+        if os.getenv("NEXIS_DEMO_OTP") != "1":
+            return self._send(503, {"message": "未接入短信服务，请先启用本地演示验证码"})
 
         existing = CODES_BY_PHONE.get(phone)
         if existing and not _is_expired(existing.expires_at):
@@ -443,15 +494,16 @@ class JsonHandler(BaseHTTPRequestHandler):
             expires_at=iso_after(5),
         )
         CODES_BY_PHONE[phone] = ver
+        print(f"[Nexis demo] ***{phone[-4:]} code={code}", flush=True)
         self._send(
             200,
             {
-                "message": "验证码已发送",
+                "message": "请在本地服务终端查看验证码",
                 "data": {
                     "phone": phone,
                     "expiresAt": ver.expires_at,
                     "retryAfterSec": SEND_CODE_RETRY_SECONDS,
-                    "delivery": "sms_queued",
+                    "delivery": "demo_console",
                 },
             },
         )
@@ -460,8 +512,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         body = self._read_json()
         phone = str(body.get("phone", "")).strip()
         code = str(body.get("code", "")).strip()
-        agree_terms = bool(body.get("agreeTerms", False))
-        agree_privacy = bool(body.get("agreePrivacy", False))
+        agree_terms = body.get("agreeTerms") is True
+        agree_privacy = body.get("agreePrivacy") is True
 
         record = CODES_BY_PHONE.get(phone)
         if not record or record.code != code or record.is_used or _is_expired(record.expires_at):
@@ -619,8 +671,13 @@ class JsonHandler(BaseHTTPRequestHandler):
             if value not in valid_tags:
                 valid_tags.append(value)
 
+        preferences = body.get("preferences")
+        if preferences is not None and not valid_preferences(preferences):
+            return self._send(400, {"message": "请检查外观、性格、声线和称呼"})
         avatar = SUPPORTED_AVATAR_CODES[avatar_code]
         persona = self._get_or_create_persona(user)
+        persona.preferences = preferences
+        USER_TRYON_PREVIEW_BY_USER.pop(user.user_id, None)
         persona.language = language
         persona.language_label = SUPPORTED_LANGUAGE_OPTIONS[language]
         persona.accent = avatar["accent"]
@@ -633,7 +690,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         user.profile.onboarding_completed = True
         user.updated_at = now_iso()
 
-        customize_record = AICompanionCustomizationRecord(record_id=generate_id("acr"), user_id=user.user_id, persona=persona)
+        customize_record = AICompanionCustomizationRecord(record_id=generate_id("acr"), user_id=user.user_id, persona=deepcopy(persona))
         AI_CUSTOMIZE_RECORDS_BY_USER.setdefault(user.user_id, []).append(customize_record)
 
         self._send(
@@ -995,6 +1052,7 @@ class JsonHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = HTTPServer(("0.0.0.0", 8000), JsonHandler)
-    print("Demo server running at http://0.0.0.0:8000")
+    host = os.getenv("NEXIS_HOST", "127.0.0.1")
+    server = HTTPServer((host, 8000), JsonHandler)
+    print(f"Demo server running at http://{host}:8000", flush=True)
     server.serve_forever()

@@ -1,7 +1,10 @@
+import type { Outfit } from '../services/api';
+
 export type RootStackParamList = {
   Login: undefined;
   Subscription: undefined;
   CustomizationWizard: undefined;
+  EditCompanion: undefined;
   Wardrobe: undefined;
-  OutfitDetail: { outfitId: string };
+  OutfitDetail: { outfit: Outfit };
 };

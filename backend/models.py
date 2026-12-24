@@ -57,6 +57,9 @@ class AICompanionPersona:
     appearance: AIAppearanceConfig | None = None
     personality_profile: AIPersonalityConfig | None = None
     customized_at: str = field(default_factory=now_iso)
+    # Optional for the original iOS and API clients.
+    preferences: dict | None = None
+
     def to_dict(self) -> dict:
         return asdict(self)
 

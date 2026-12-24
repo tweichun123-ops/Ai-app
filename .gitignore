@@ -4,3 +4,6 @@ __pycache__/
 node_modules/
 mobile/node_modules/
 artifacts/
+mobile/dist/
+mobile/.expo/
+mobile/.env*

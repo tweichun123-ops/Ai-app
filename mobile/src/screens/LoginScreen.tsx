@@ -1,60 +1,88 @@
-import React, { useState } from 'react';
-import { Alert, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { GradientButton } from '../components/GradientButton';
-import { RootStackParamList } from '../types/navigation';
-import { colors } from '../theme/theme';
+import { Portrait } from '../components/Portrait';
+import { defaultProfile } from '../types/customization';
+import { ApiError, errorText, login, sendCode } from '../services/api';
+import { useSession } from '../services/session';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
-
-export function LoginScreen({ navigation }: Props) {
+export function LoginScreen() {
+  const { signIn, expired } = useSession();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(0);
+  const [message, setMessage] = useState(expired ? '登录已过期，请重新登录' : '');
 
-  const onSubmit = async () => {
-    if (phone.length < 11 || code.length < 4) {
-      Alert.alert('提示', '请输入正确手机号和验证码');
-      return;
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+
+  async function submit(send: boolean) {
+    if (busy) return;
+    if (!/^\d{11}$/.test(phone)) return setMessage('请输入 11 位测试号码');
+    if (!send && !/^\d{6}$/.test(code)) return setMessage('请输入 6 位验证码');
+    if (!send && !consent) return setMessage('请先勾选下方演示说明');
+    setBusy(true);
+    setMessage('');
+    try {
+      if (send) {
+        const result = await sendCode(phone);
+        setWait(result.retryAfterSec);
+        setMessage('请在后端终端查看验证码，5 分钟内有效');
+      } else {
+        signIn(await login(phone, code, consent));
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.retryAfter) setWait(error.retryAfter);
+      setMessage(errorText(error));
+    } finally {
+      setBusy(false);
     }
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      navigation.replace('CustomizationWizard');
-    }, 700);
-  };
+  }
 
   return (
-    <LinearGradient colors={colors.primaryGradient as [string, string]} style={styles.bg}>
-      <SafeAreaView style={styles.container}>
-        <Text style={styles.pill}>♦ AI 英语伴侣</Text>
-        <View style={styles.hero}>
-          <Text style={styles.title}>Nexis</Text>
-          <Text style={styles.subtitle}>遇见懂你的他，开口说英语</Text>
-          <Text style={styles.en}>Meet the one who truly gets you – and speaks English fluently</Text>
+    <LinearGradient colors={['#38233d', '#171425', '#100f1b']} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+        <View style={s.form}>
+          <Text style={s.brand}>Nexis   ✦</Text>
+          <View style={s.art}><Portrait profile={defaultProfile} /></View>
+          <Text style={s.title}>从一句 Hello 开始</Text>
+          <Text style={s.note}>选一位合拍的语言搭档，定制他的声音与穿搭。</Text>
+          <TextInput editable={!busy} value={phone} onChangeText={value => {
+            setPhone(value); setWait(0); setCode(''); setMessage('');
+          }} keyboardType="phone-pad" maxLength={11} placeholder="11 位测试号码" placeholderTextColor="#b7adc3" style={s.input} />
+          <View style={s.row}>
+            <TextInput editable={!busy} value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6}
+              placeholder="6 位验证码" placeholderTextColor="#b7adc3" style={[s.input, { flex: 1 }]} />
+            <Pressable disabled={busy || wait > 0} onPress={() => submit(true)} style={s.send}>
+              <Text style={s.accent}>{wait ? `${wait}s 后重试` : '获取验证码'}</Text>
+            </Pressable>
+          </View>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)}>
+            <Text style={s.note}>{consent ? '☑' : '☐'}  我同意演示使用协议和隐私说明。仅用虚构号码，数据在服务重启后清空。</Text>
+          </Pressable>
+          {!!message && <Text accessibilityLiveRegion="polite" style={s.accent}>{message}</Text>}
+          <GradientButton title={busy ? '请稍候…' : '进入 Nexis  →'} onPress={() => submit(false)} disabled={busy} />
         </View>
-
-        <View style={styles.form}>
-          <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="请输入手机号" style={styles.input} />
-          <TextInput value={code} onChangeText={setCode} keyboardType="number-pad" placeholder="请输入验证码" style={styles.input} />
-          <GradientButton title={loading ? '加载中...' : '立即进入 →'} onPress={onSubmit} disabled={loading} />
-          <Text style={styles.footer}>未注册手机号将自动创建账号 • 登录即同意用户协议和隐私政策</Text>
-        </View>
-      </SafeAreaView>
+      </ScrollView>
     </LinearGradient>
   );
 }
 
-const styles = StyleSheet.create({
-  bg: { flex: 1 },
-  container: { flex: 1, padding: 20, justifyContent: 'space-between' },
-  pill: { alignSelf: 'flex-start', color: '#fff', backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
-  hero: { marginTop: 30 },
-  title: { color: '#fff', fontSize: 48, fontWeight: '800' },
-  subtitle: { color: '#fff', fontSize: 28, fontWeight: '700', marginTop: 8 },
-  en: { color: '#ffeef6', marginTop: 8 },
-  form: { gap: 12, marginBottom: 20 },
-  input: { backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 14, paddingHorizontal: 14, height: 50 },
-  footer: { color: '#ffe6ef', fontSize: 12, textAlign: 'center' },
+const s = StyleSheet.create({
+  page: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 48 },
+  form: { width: '100%', maxWidth: 400, gap: 15 },
+  brand: { color: '#ffb6ad', fontWeight: '800', fontSize: 24, letterSpacing: 1 },
+  art: { width: 132, height: 166, borderRadius: 68, overflow: 'hidden', alignSelf: 'center' },
+  title: { color: '#fff3eb', fontWeight: '700', fontSize: 28, textAlign: 'center' },
+  note: { color: '#d5c8dd', fontSize: 14, lineHeight: 21 },
+  input: { color: 'white', backgroundColor: '#312b41', borderRadius: 14, paddingHorizontal: 16, height: 52 },
+  row: { flexDirection: 'row', gap: 10 },
+  send: { justifyContent: 'center', paddingHorizontal: 14, backgroundColor: '#492d46', borderRadius: 14 },
+  accent: { color: '#ffb8bb', lineHeight: 20 },
 });
