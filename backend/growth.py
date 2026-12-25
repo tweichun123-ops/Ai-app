@@ -5,6 +5,7 @@ import album
 import career
 import hero
 import journey
+import life
 from models import now_iso
 
 # Days after first success, assuming on-time reviews.
@@ -169,6 +170,7 @@ def ending(key, saved):
 
 def moments(state, persona):
     record = hero.current(state, persona)
+    yield from life.moments(record, persona)
     yield from album.moments(record, persona)
     yield from hero.moments(record, persona)
     yield from journey.moments(state)
@@ -231,6 +233,7 @@ def overview(state, persona, day, pacing_guard=False, language=None):
                 goal = f"再完成 {need_trips} 段旅程或陪伴 {need_days} 天，解锁" + next_scene["name"].split(" · ")[0]
     return dict(stage=STAGES[level], goal=goal, finished=earned, visited=visited, dates=scenes,
                 day=day, rows=rows, hero=hero.view(record, persona, day), scene=record.get("scene"),
+                life=life.view(record, persona, day),
                 career=career.view(record, persona), relationship=album.relationship(record),
                 cards=album.cards(record, persona, scenes),
                 reviewCount=len(INTERVALS), language=active_lang,
@@ -278,12 +281,20 @@ def handle(state, persona, body, day, user_id=None):
     pacing_guard = bool(user_id and analytics.variant(user_id, "date_pacing_guard") == "treatment")
     result = {}
     action = body.get("action", "practice")
-    if action in ("choose", "theme", "accompany", "career", "accept", "favorite"):
+    if action in ("choose", "theme", "accompany", "career", "accept", "favorite", "letter"):
         if body.get("hero") != persona.avatar_code:
             raise ValueError("搭档已变更，请重新打开旅程")
         record = hero.profile(state, persona)
-        if action == "career":
+        if action == "letter":
+            if body.get("sessionId") != state["sessionId"]:
+                raise ValueError("请重新打开旅程")
+            life.reply(record, body, day)
+            state.pop("welcome", None)
+        elif action == "career":
+            previous = len(record.get("career", []))
             career.play(record, body)
+            if len(record["career"]) > previous:
+                record["careerDay"] = day
         elif action == "accept":
             album.accept(record)
         elif action == "favorite":
@@ -333,6 +344,7 @@ def handle(state, persona, body, day, user_id=None):
                     analytics.track("spaced_review_completed", user_id=user_id, props={"trip": trip_key, "step": step, "review": rev_n, "lang": journey.TRIPS[trip_key]["lang"]})
     else:
         raise ValueError("未知的旅程操作")
+    life.unlock(state, hero.current(state, persona))
     return dict(
         exercise=result,
         trips=list(journey.catalog(state, language=active_lang)),

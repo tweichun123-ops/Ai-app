@@ -11,6 +11,7 @@ files = [
     "docs/mobile-preview-packaging.md", "backend/user-data-structure.md", "backend/companion.py", "mobile/assets/companions.jpg",
     "docs/journey-preview.jpg", "docs/growth-preview.jpg", "docs/wardrobe-preview.jpg", "backend/push.py", "backend/journey.py", "backend/growth.py", "backend/hero.py", "mobile/assets/dates.jpg", "mobile/assets/wardrobe.jpg",
     "docs/career-preview.jpg", "backend/career.py", "backend/album.py", "mobile/assets/careers.jpg",
+    "backend/activity.py", "backend/letters.py", "backend/life.py", "docs/life-preview.jpg",
     "backend/chat.py", "backend/coach.py", "backend/storage.py", "backend/analytics.py", "backend/economy.py",
     "docs/user-growth-plan.md", "docs/duolingo-otome-growth-playbook.md", "scripts/local_ai.py",
     "README.md", "scripts/preview.py", "backend/demo_server.py", "backend/models.py",

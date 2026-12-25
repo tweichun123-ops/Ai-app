@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AlbumPanel, CardDetail, CareerPanel, Filter, Pane, RelationshipPanel, Shortcuts } from '../components/Collection';
+import { TodayLink, LifePanel } from '../components/LifePanel';
 import { Character } from '../components/Character';
 import { errorText } from '../services/api';
 import { listen, read } from '../services/voice';
@@ -35,7 +36,7 @@ export function JourneyScreen({ navigation, route }: Props) {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [growth, setGrowth] = useState<Growth>();
   const [section, setSection] = useState<Section>('他的成长');
-  const [pane, setPane] = useState<Pane>();
+  const [pane, setPane] = useState<Pane | undefined>(route.params.today ? '他的今天' : undefined);
   const [filter, setFilter] = useState<Filter>('全部');
   const [cardId, setCardId] = useState('');
   const card = growth?.cards.find(c => c.id === cardId && c.unlocked);
@@ -140,7 +141,9 @@ export function JourneyScreen({ navigation, route }: Props) {
       setTrips(data.trips);
       setGrowth(data.growth);
       setHeartsBalance(data.hearts);
-      if (action.action === 'career') {
+      if (action.action === 'letter') {
+        setNotice(data.growth.life.ending ? '终章已存入共同回忆' : '回信已送达');
+      } else if (action.action === 'career') {
         setCardId('career-' + action.stage);
         setNotice('职业剧情卡已入册 · 关系 +1');
       } else if (action.action === 'accept') {
@@ -151,6 +154,8 @@ export function JourneyScreen({ navigation, route }: Props) {
       } else if (action.action === 'theme') {
         setNotice(action.scene ? '聊天和语音通话已换上新场景。' : '已恢复默认场景。');
       }
+      const secret = data.growth.life.secrets.find((item, i) => item.event && !growth.life.secrets[i].event);
+      if (secret) setNotice('解锁隐藏事件 · ' + secret.event!.split('｜')[0] + '，可在他的今天重温');
       scroll.current?.scrollTo({ y: 0, animated: false });
     } catch (e) { setProblem(errorText(e)); }
     finally { setBusy(false); lock.current = false; }
@@ -241,6 +246,7 @@ export function JourneyScreen({ navigation, route }: Props) {
           {!!notice && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
           {pane && growth ? <>
             {card ? <CardDetail {...controls} growth={growth} card={card} /> :
+              pane === '他的今天' ? <LifePanel {...controls} growth={growth} quiet={quiet} /> :
               pane === '事业' ? <CareerPanel {...controls} growth={growth} /> :
               pane === '关系' ? <RelationshipPanel {...controls} growth={growth} /> :
               <AlbumPanel growth={growth} open={controls.open} filter={filter} setFilter={setFilter} />}
@@ -272,6 +278,7 @@ export function JourneyScreen({ navigation, route }: Props) {
                 })}
               </View>
             )}
+            {growth && section === '他的成长' && <TodayLink life={growth.life} open={() => show('他的今天')} />}
             {growth && section === '他的成长' && <Shortcuts growth={growth} show={show} />}
             {growth && section === '他的成长' && <HisStory growth={growth} act={act} busy={busy}
               playing={audio === 'speaker'} speak={text => speak(text, 'en-US')} dates={() => change('专属约会')}

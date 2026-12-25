@@ -24,7 +24,9 @@ export type Conversation = {
   scene: SceneKey | null;
   sessionId: string;
   prefs: { mood: boolean; greetings: boolean };
-  welcome: { day: string; text: string } | null;
+  welcome: { day: string; text: string; share?: {
+    title: string; text: string; number: number | null;
+  } | null } | null;
   timeline: Moment[];
   companion: { name: string; language: string; worn: string | null };
   messages: ChatMessage[];
@@ -46,7 +48,7 @@ export type ChatAction = 'start' | 'messages' | 'remember' | 'forget' | 'clear' 
 export const moods = { happy: '开心', tired: '疲惫', anxious: '紧张', sad: '低落', angry: '生气' };
 export type Mood = keyof typeof moods;
 export type Moment = {
-  id: string; at: string; kind: 'career' | 'relationship' | 'first' | 'hero' | 'date' | 'trip' | 'level' | 'call' | 'pin' | 'note';
+  id: string; at: string; kind: 'secret' | 'serial' | 'career' | 'relationship' | 'first' | 'hero' | 'date' | 'trip' | 'level' | 'call' | 'pin' | 'note';
   text?: string; reply?: string; level?: number; seconds?: number; turns?: number;
 };
 export type VoiceTurn = {
@@ -68,6 +70,7 @@ export type Journey = {
 
 export type SceneKey = 'tokyo' | 'paris' | 'coast';
 export type StoryAction =
+  | { action: 'letter'; index: number; option: number; day: string }
   | { action: 'career'; stage: number; option: number }
   | { action: 'favorite'; card: string; enabled: boolean }
   | { action: 'accept' }
@@ -90,7 +93,16 @@ export type DateScene = {
   intro?: string; invite?: [string, string]; paths?: [string, string, string, string][];
   trait?: string; letter?: string; card?: [string, string, string];
 };
+export type Life = {
+  title: string; completed: number; total: number;
+  schedule: { hour: number; task: string }[];
+  pages: { number: number; text: string; english: string; options?: string[];
+    day?: string; choice?: string; answer?: string }[];
+  secrets: { hint: string; event: string | null; at: string | null }[];
+  ending: string | null;
+};
 export type Growth = {
+  life: Life;
   relationship: Relationship; career: Career; cards: Keepsake[];
   hero: Hero;
   stage: string; goal: string; finished: number; visited: number; dates: DateScene[];

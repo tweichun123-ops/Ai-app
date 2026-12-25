@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { Growth, Keepsake, StoryAction } from '../types/chat';
 import { Scenery } from './Scenery';
 
-export type Pane = '事业' | '关系' | '卡册';
+export type Pane = '他的今天' | '事业' | '关系' | '卡册';
 export type Filter = '全部' | '星标' | Keepsake['kind'];
 type Props = {
   growth: Growth; act: (action: StoryAction) => void; busy: boolean;
@@ -17,7 +17,7 @@ const cells: Record<string, number> = {
 };
 const palette = { 职业: '#f3c888', 关系: '#ffb3bd', 手记: '#ccbfff', 约会: '#95e5d2' };
 
-function Art({ code, original = false }: { code: string; original?: boolean }) {
+export function Art({ code, original = false }: { code: string; original?: boolean }) {
   const cell = cells[code] ?? 1;
   return <View style={s.art}>
     <Image accessible={false} resizeMode="stretch"

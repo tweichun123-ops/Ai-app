@@ -5,12 +5,14 @@ import os
 import re
 import threading
 
+import activity
 import album
 import career
 import coach
 import companion
 import growth
 import hero
+import life
 import storage
 from models import generate_id, now_iso
 
@@ -119,10 +121,18 @@ def send(state, persona, body, user_id=None):
             tone += " · 职业项目 " + work["project"] + " · " + (work["role"] or work["steps"][work["completed"]-1]["title"])
     if voice:
         tone += " · 搭档语气参考 " + voice[1]
+    local = datetime.now(timezone(timedelta(minutes=state.get("tzOffset", 480))))
+    status = life.activity(record, persona, local.date().isoformat(), local.hour)
+    tone += " · 当前日程 " + status
+    if record.get("letters"):
+        last = record["letters"][-1]
+        index = len(record["letters"]) - 1
+        tone += " · 最近一封信 " + life.STORIES[life.route(persona)][1][index]
+        tone += " · 对方选择的回信 " + life.DIALOGUE[index][2 * last["option"]]
     recent = messages[state["contextStart"]:][-8:]
     notes = relevant_notes(state["memories"], text)
     mood = companion.detect(text) if state["prefs"]["mood"] else None
-    reply, translation, fix, engine = coach.respond(
+    reply, translation, fix, engine = activity.answer(text, status, persona.language) or coach.respond(
         persona, text, notes, recent, tone, len(messages) // 2, body.get("useModel") is True, mood)
     user = dict(messageId=generate_id("msg"), role="user", text=text, clientId=turn_id,
                 createdAt=now_iso(), correction=fix, mood=mood)
@@ -188,7 +198,7 @@ def _handle(user, persona, worn, action, body):
             personal = hero.line(record)
             if phase["index"] >= 2:
                 personal = (phase["line"], phase["translation"])
-            companion.welcome(state, persona, body.get("offsetMinutes"), personal=personal)
+            companion.welcome(state, persona, state.get("tzOffset"), personal=personal)
         elif action in ("preferences", "mood", "pin", "unpin", "dismiss"):
             companion.change(state, action, body)
         elif action == "journey":

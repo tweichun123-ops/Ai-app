@@ -207,6 +207,19 @@ export function ChatScreen({ navigation }: Props) {
     input.current?.focus();
   }
 
+  const share = data?.welcome?.share;
+  const greeting = data?.welcome && <View style={s.welcome}>
+    <View style={{ flex: 1, gap: 6 }}>
+      <Text style={s.note}>{data.welcome.text}</Text>
+      {share && <Pressable accessibilityRole="button" disabled={busy}
+        onPress={() => navigation.navigate('Journey', { chatId: data.sessionId, outfit: data.companion.worn, today: true })}>
+        <Text style={s.speech}>{share.text}</Text>
+        <Text style={s.blush}>{share.number ? '读第 ' + share.number + ' 封信 · ' + share.title : '看看他的今天'}  ›</Text>
+      </Pressable>}
+    </View>
+    <Link label="收起" onPress={() => act('dismiss')} />
+  </View>;
+
   const prompts = [...topics.slice(0, (bond?.level || 1) - 1).reverse(), ...starters];
   const fraction = bond && bond.nextAt ? (bond.points - bond.start) / (bond.nextAt - bond.start) : 1;
   const warning = !!error && <View style={s.row}>
@@ -295,10 +308,7 @@ export function ChatScreen({ navigation }: Props) {
               {!data.welcome && <Text style={s.heading}>{profile!.nickname}，今天想聊什么？</Text>}
             </View>
           )}
-          {!!data?.welcome && data.messages.length === 1 && <View style={s.welcome}>
-            <Text style={[s.note, { flex: 1 }]}>{data.welcome.text}</Text>
-            <Link label="收起" onPress={() => act('dismiss')} />
-          </View>}
+          {data && data.messages.length === 1 && greeting}
           {data?.messages.map(m => (
             <Bubble key={m.messageId} message={m} saved={data.memories.some(note => note.text === m.text)}
               pinned={data.timeline.some(item => item.id === m.messageId)}
@@ -306,10 +316,7 @@ export function ChatScreen({ navigation }: Props) {
               changeMood={data.prefs.mood ? () => open('mood', '', m.messageId) : undefined}
               practice={fill} remember={() => open('memory', m.text)} />
           ))}
-          {!!data?.welcome && data.messages.length > 1 && !pending && <View style={s.welcome}>
-            <Text style={[s.note, { flex: 1 }]}>{data.welcome.text}</Text>
-            <Link label="收起" onPress={() => act('dismiss')} />
-          </View>}
+          {data && data.messages.length > 1 && !pending && greeting}
           {!!pending && <View style={[s.bubble, s.mine, { alignSelf: 'flex-end', maxWidth: '90%' }]}>
             <Text style={[s.speech, { color: '#35152c' }]}>{pending}</Text>
           </View>}
