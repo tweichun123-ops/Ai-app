@@ -64,10 +64,12 @@ DATES = {
 }
 
 
-def learning(state, day):
+def learning(state, day, language=None):
     """Older accounts retain their unlocked lines without invented practice history."""
     rows = []
     for key, trip in journey.TRIPS.items():
+        if language and language != "all" and trip["lang"] != language:
+            continue
         count = state.get("journeys", {}).get(key, {}).get("completed", 0)
         for step, prompt in enumerate(trip["lines"]):
             item = state.get("practice", {}).get(f"{key}-{step}", {})
@@ -75,10 +77,25 @@ def learning(state, day):
             reviews = item.get("reviews", 0)
             due = item.get("due")
             revisit = cleared and reviews < len(INTERVALS) and (not due or due <= day)
-            rows.append(dict(trip=key, step=step, task=prompt["task"], passed=cleared,
+            rows.append(dict(trip=key, lang=trip["lang"], step=step, task=prompt["task"], passed=cleared,
                              reviews=reviews, due=due, ready=revisit, retry=item.get("retry", False),
                              last=item.get("last")))
     return rows
+
+
+def languages_summary(state, day):
+    summary = {}
+    for lang in ("en-US", "ja-JP", "ko-KR"):
+        lang_trips = [key for key, trip in journey.TRIPS.items() if trip["lang"] == lang]
+        rows = learning(state, day, language=lang)
+        summary[lang] = {
+            "practiced": sum(1 for r in rows if r["passed"]),
+            "total": len(rows),
+            "due": sum(1 for r in rows if r["ready"] or r["retry"]),
+            "completedTrips": sum(1 for key in lang_trips if "at" in state.get("journeys", {}).get(key, {})),
+            "totalTrips": len(lang_trips),
+        }
+    return summary
 
 
 def record_practice(state, body, result, day):
@@ -156,8 +173,10 @@ def moments(state, persona):
                        text=DATES[key]["name"] + " · " + title + "\n" + note)
 
 
-def overview(state, persona, day, pacing_guard=False):
-    rows = learning(state, day)
+def overview(state, persona, day, pacing_guard=False, language=None):
+    supported_langs = ("en-US", "ja-JP", "ko-KR")
+    active_lang = language if language in supported_langs else (persona.language if persona.language in supported_langs else "en-US")
+    rows = learning(state, day, language=active_lang)
     cards = sorted(journey.moments(state), key=lambda m: m["at"])
     earned = len(cards)
     record = hero.current(state, persona)
@@ -190,7 +209,7 @@ def overview(state, persona, day, pacing_guard=False):
                 entry["card"] = ending(key, saved)
                 entry["trait"] = hero.TRAITS[hero.DATE_TRAITS[key][choices[0]][choices[1]]]
         scenes.append(entry)
-    level = max(earned, sum(record.get("days", 0) >= threshold for threshold in DATE_DAYS)) + visited
+    level = min(len(STAGES) - 1, max(min(earned, len(DATE_DAYS)), sum(record.get("days", 0) >= threshold for threshold in DATE_DAYS)) + visited)
     next_scene = next((s for s in scenes if "card" not in s), None)
     goal = "三场约会已收藏，随时可以回来重温。"
     if next_scene:
@@ -204,7 +223,9 @@ def overview(state, persona, day, pacing_guard=False):
             else:
                 goal = f"再完成 {need_trips} 段旅程或陪伴 {need_days} 天，解锁" + next_scene["name"].split(" · ")[0]
     return dict(stage=STAGES[level], goal=goal, finished=earned, visited=visited, dates=scenes,
-                day=day, rows=rows, hero=hero.view(record, persona, day), scene=record.get("scene"), reviewCount=len(INTERVALS))
+                day=day, rows=rows, hero=hero.view(record, persona, day), scene=record.get("scene"),
+                reviewCount=len(INTERVALS), language=active_lang,
+                languagesSummary=languages_summary(state, day))
 
 
 def retention_nudge(state, persona, day, pacing_guard=False):
@@ -235,6 +256,16 @@ def handle(state, persona, body, day, user_id=None):
     import analytics
     import economy
 
+    supported_langs = ("en-US", "ja-JP", "ko-KR")
+    req_lang = body.get("language")
+    trip_arg = body.get("trip")
+    if req_lang in supported_langs:
+        active_lang = req_lang
+    elif isinstance(trip_arg, str) and trip_arg in journey.TRIPS:
+        active_lang = journey.TRIPS[trip_arg]["lang"]
+    else:
+        active_lang = persona.language if persona.language in supported_langs else "en-US"
+
     pacing_guard = bool(user_id and analytics.variant(user_id, "date_pacing_guard") == "treatment")
     result = {}
     action = body.get("action", "practice")
@@ -244,6 +275,8 @@ def handle(state, persona, body, day, user_id=None):
         record = hero.profile(state, persona)
         if action == "accompany":
             was_done = record.get("day") == day
+            if user_id and not was_done:
+                hero.apply_streak_freeze_if_needed(record, day, lambda: economy.consume_streak_freeze(user_id))
             hero.accompany(record, body, day)
             if user_id and not was_done and record.get("day") == day:
                 economy.award(user_id, economy.REWARD_ACCOMPANY, "accompany", f"{persona.avatar_code}:{day}")
@@ -274,14 +307,18 @@ def handle(state, persona, body, day, user_id=None):
                 step = body["step"]
                 if result.get("first"):
                     economy.award(user_id, economy.REWARD_JOURNEY_STEP, "journey_step", f"{trip_key}:{step}")
-                    analytics.track("journey_step_passed", user_id=user_id, props={"trip": trip_key, "step": step})
+                    analytics.track("journey_step_passed", user_id=user_id, props={"trip": trip_key, "step": step, "lang": journey.TRIPS[trip_key]["lang"]})
                     progress = state.get("journeys", {}).get(trip_key, {})
                     if progress.get("completed") == len(journey.TRIPS[trip_key]["lines"]):
-                        analytics.track("journey_completed", user_id=user_id, props={"trip": trip_key})
+                        analytics.track("journey_completed", user_id=user_id, props={"trip": trip_key, "lang": journey.TRIPS[trip_key]["lang"]})
                 elif result.get("reviewed"):
                     rev_n = state.get("practice", {}).get(f"{trip_key}-{step}", {}).get("reviews", 0)
                     economy.award(user_id, economy.REWARD_REVIEW, "spaced_review", f"{trip_key}:{step}:{day}:{rev_n}")
-                    analytics.track("spaced_review_completed", user_id=user_id, props={"trip": trip_key, "step": step, "review": rev_n})
+                    analytics.track("spaced_review_completed", user_id=user_id, props={"trip": trip_key, "step": step, "review": rev_n, "lang": journey.TRIPS[trip_key]["lang"]})
     else:
         raise ValueError("未知的旅程操作")
-    return dict(exercise=result, trips=list(journey.catalog(state)), growth=overview(state, persona, day, pacing_guard=pacing_guard))
+    return dict(
+        exercise=result,
+        trips=list(journey.catalog(state, language=active_lang)),
+        growth=overview(state, persona, day, pacing_guard=pacing_guard, language=active_lang),
+    )

@@ -336,17 +336,24 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
     quote_en = "Every small conversation brings us closer."
     quote_zh = "每一次小小对话，都让彼此更靠近。"
 
+    rarity_label = "NEXIS 纪念卡"
+    card_lang = getattr(persona, "language", "en-US") if persona else "en-US"
+
     if kind == "trip":
         trip_key = ref_id or next(iter(state.get("journeys", {})), "train")
         trip = journey.TRIPS.get(trip_key)
         saved = state.get("journeys", {}).get(trip_key, {})
+        if trip:
+            card_lang = trip["lang"]
         if trip and "ending" in saved:
             card = trip["endings"][saved["ending"]]
             title, quote_en, quote_zh = card[0], card[1], card[2]
             subtitle = f"双人旅程 · {trip['title']}"
+            rarity_label = "SSR 旅程纪念卡"
         elif trip:
             title = trip["title"]
             subtitle = f"双人旅程 · {trip['skill']}"
+            rarity_label = "SR 旅程预告"
     elif kind == "date":
         record = hero.current(state, persona) if persona else {}
         scene_key = ref_id or next(iter(record.get("dates", {})), "tokyo")
@@ -355,9 +362,11 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
             card = growth.ending(scene_key, saved)
             title, quote_en, quote_zh = card[0], card[1], card[2]
             subtitle = f"专属约会 · {growth.DATES[scene_key]['name']}"
+            rarity_label = "SSR 约会结局"
         elif scene_key in growth.DATES:
             title = growth.DATES[scene_key]["name"]
             subtitle = "专属约会纪念卡"
+            rarity_label = "SR 约会邀请"
     elif kind == "hero":
         arc_title, entries = hero.arc(persona)
         record = hero.current(state, persona)
@@ -371,6 +380,20 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
         subtitle = f"{companion_name} 的私人手记"
         quote_en = (hero.line(record) or ("Stay a little longer with me.",))[0]
         quote_zh = entries[idx]
+        rarity_label = "SR 私人手记"
+    elif kind == "weekly":
+        record = hero.current(state, persona) if persona else {}
+        streak = hero.streak_info(record, day)["current"]
+        summary = growth.languages_summary(state, day)
+        en_p = summary["en-US"]["practiced"]
+        ja_p = summary["ja-JP"]["practiced"]
+        ko_p = summary["ko-KR"]["practiced"]
+        total_p = en_p + ja_p + ko_p
+        title = "本周陪伴与外语战报"
+        subtitle = f"和 {companion_name} · 连续陪伴 {streak} 天"
+        quote_en = f"EN {en_p} · JA {ja_p} · KO {ko_p}  ({total_p} lines mastered)"
+        quote_zh = f"已累计掌握 {total_p} 句三语口语表达，连胜 {streak} 天 · 冻结卡护盾 {get_streak_freezes(user_id)} 张。"
+        rarity_label = "周度成长战报"
     elif kind == "profile":
         record = hero.current(state, persona) if persona else {}
         days = record.get("days", 0)
@@ -379,6 +402,7 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
         voice = hero.line(record)
         if voice:
             quote_en, quote_zh = voice[0], voice[1]
+        rarity_label = "羁绊名片"
     else:
         raise ValueError("不支持的分享卡片类型")
 
@@ -393,6 +417,8 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
     analytics.track("share_card_generated", user_id=user_id, props={"kind": kind, "bonusAwarded": created})
     return {
         "kind": kind,
+        "lang": card_lang,
+        "rarityLabel": rarity_label,
         "title": title,
         "subtitle": subtitle,
         "quoteEn": quote_en,
@@ -403,4 +429,144 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
         "shareUrl": share_url,
         "bonusHearts": REWARD_SHARE_DAILY if created else 0,
         "hearts": balance,
+    }
+
+
+STREAK_FREEZE_COST = 80
+DAILY_QUEST_CHEST_REWARD = 30
+CHECKIN_REWARDS = (
+    (1, "hearts", 30, "初见礼 +30 ♥"),
+    (2, "hearts", 40, "早安咖啡 +40 ♥"),
+    (3, "freeze", 1, "连胜冻结卡 ×1"),
+    (4, "hearts", 50, "双语明信片 +50 ♥"),
+    (5, "hearts", 60, "心跳升级 +60 ♥"),
+    (6, "hearts", 80, "周末约会金 +80 ♥"),
+    (7, "hearts", 150, "限定穿搭基金 +150 ♥"),
+)
+
+
+def get_streak_freezes(user_id: str) -> int:
+    with storage.database() as db:
+        row = db.execute("SELECT streak_freezes FROM inventory WHERE user_id=?", (user_id,)).fetchone()
+    return int(row[0]) if row else 0
+
+
+def add_streak_freeze(user_id: str, count: int = 1) -> int:
+    now_str = now_iso()
+    with storage.database() as db:
+        db.execute(
+            "INSERT OR IGNORE INTO inventory(user_id, streak_freezes, updated_at) VALUES(?,0,?)",
+            (user_id, now_str),
+        )
+        db.execute(
+            "UPDATE inventory SET streak_freezes=streak_freezes+?, updated_at=? WHERE user_id=?",
+            (count, now_str, user_id),
+        )
+        row = db.execute("SELECT streak_freezes FROM inventory WHERE user_id=?", (user_id,)).fetchone()
+    return int(row[0]) if row else count
+
+
+def consume_streak_freeze(user_id: str) -> bool:
+    now_str = now_iso()
+    with storage.database() as db:
+        updated = db.execute(
+            """UPDATE inventory SET streak_freezes=streak_freezes-1, updated_at=?
+               WHERE user_id=? AND streak_freezes>0""",
+            (now_str, user_id),
+        ).rowcount
+    return bool(updated)
+
+
+def buy_streak_freeze(user_id: str) -> dict:
+    balance = spend(user_id, STREAK_FREEZE_COST, "buy_streak_freeze")
+    total = add_streak_freeze(user_id, 1)
+    analytics.track("streak_freeze_purchased", user_id=user_id, props={"cost": STREAK_FREEZE_COST, "total": total})
+    return {"streakFreezes": total, "hearts": balance, "cost": STREAK_FREEZE_COST}
+
+
+def checkin_status(user_id: str, day: str) -> dict:
+    with storage.database() as db:
+        rows = db.execute(
+            "SELECT day, stamp_index FROM checkin_stamps WHERE user_id=? ORDER BY stamp_index ASC",
+            (user_id,),
+        ).fetchall()
+    claimed_count = len(rows)
+    claimed_today = any(r[0] == day for r in rows)
+    rewards = [
+        {"day": d, "kind": kind, "amount": amt, "label": label, "claimed": d <= claimed_count}
+        for d, kind, amt, label in CHECKIN_REWARDS
+    ]
+    return {
+        "claimedCount": claimed_count,
+        "totalDays": len(CHECKIN_REWARDS),
+        "claimedToday": claimed_today,
+        "completed": claimed_count >= len(CHECKIN_REWARDS),
+        "rewards": rewards,
+        "streakFreezes": get_streak_freezes(user_id),
+        "hearts": ensure_wallet(user_id),
+    }
+
+
+def claim_checkin(user_id: str, day: str) -> dict:
+    status = checkin_status(user_id, day)
+    if status["claimedToday"]:
+        raise ValueError("今天已经签到过啦")
+    if status["completed"]:
+        raise ValueError("七日心动签到已全部领完")
+    stamp_index = status["claimedCount"] + 1
+    _, kind, amount, label = CHECKIN_REWARDS[stamp_index - 1]
+    with storage.database() as db:
+        db.execute(
+            "INSERT INTO checkin_stamps(user_id, day, stamp_index, reward_desc, claimed_at) VALUES(?,?,?,?,?)",
+            (user_id, day, stamp_index, label, now_iso()),
+        )
+    if kind == "freeze":
+        add_streak_freeze(user_id, amount)
+    else:
+        award(user_id, amount, "checkin_stamp", f"day:{stamp_index}")
+    analytics.track("checkin_claimed", user_id=user_id, props={"day": stamp_index, "kind": kind})
+    updated = checkin_status(user_id, day)
+    return {**updated, "granted": {"day": stamp_index, "kind": kind, "amount": amount, "label": label}}
+
+
+def daily_quests_status(user_id: str, state: dict | None, persona, day: str) -> dict:
+    chat_state = state or {}
+    rec = hero.current(chat_state, persona) if persona else {}
+    accompany_done = rec.get("day") == day
+    practice_done = any(item.get("last") == day for item in chat_state.get("practice", {}).values())
+    chat_done = chat_state.get("day") == day and len(chat_state.get("seen", [])) >= 2
+    quests = [
+        {"key": "accompany", "title": "完成今日陪伴抉择（+20 ♥）", "done": accompany_done},
+        {"key": "practice", "title": "练习或复习 1 句三语表达（+15 ♥）", "done": practice_done},
+        {"key": "chat", "title": "与搭档有效对话 2 轮", "done": chat_done},
+    ]
+    completed_count = sum(1 for q in quests if q["done"])
+    with storage.database() as db:
+        claimed = db.execute(
+            "SELECT 1 FROM heart_ledger WHERE user_id=? AND reason='daily_quest_chest' AND ref_id=?",
+            (user_id, day),
+        ).fetchone() is not None
+    return {
+        "day": day,
+        "quests": quests,
+        "completedCount": completed_count,
+        "totalCount": len(quests),
+        "canClaimChest": completed_count == len(quests) and not claimed,
+        "chestClaimed": claimed,
+        "chestReward": DAILY_QUEST_CHEST_REWARD,
+    }
+
+
+def claim_daily_quest_chest(user_id: str, state: dict | None, persona, day: str) -> dict:
+    status = daily_quests_status(user_id, state, persona, day)
+    if status["chestClaimed"]:
+        raise ValueError("今日宝箱已领取")
+    if not status["canClaimChest"]:
+        raise ValueError("请先完成全部 3 个每日小目标")
+    _, balance = award(user_id, DAILY_QUEST_CHEST_REWARD, "daily_quest_chest", day)
+    analytics.track("daily_quest_chest_claimed", user_id=user_id, props={"reward": DAILY_QUEST_CHEST_REWARD})
+    return {
+        "quests": daily_quests_status(user_id, state, persona, day),
+        "hearts": balance,
+        "reward": DAILY_QUEST_CHEST_REWARD,
     }

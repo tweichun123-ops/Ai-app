@@ -1,6 +1,7 @@
 import { Reminders } from '../components/Reminders';
 import { GrowthModalContent } from '../components/GrowthModal';
 import { HeartPoints } from '../components/HeartPoints';
+import { ShareCardModal } from '../components/ShareCardModal';
 import { current as currentReminder, watch } from '../services/notifications';
 import { getFlag, setFlag } from '../services/persist';
 import React, { useCallback, useRef, useState } from 'react';
@@ -16,7 +17,7 @@ import { SceneBackdrop } from '../components/Scenery';
 import { Timeline } from '../components/Timeline';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
-import { ChatAction, ChatMessage, Conversation, Memory, Mood, moods } from '../types/chat';
+import { ChatAction, ChatMessage, Conversation, Memory, Mood, moods, ShareCard } from '../types/chat';
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
@@ -95,6 +96,7 @@ export function ChatScreen({ navigation }: Props) {
   const [retry, setRetry] = useState(0);
   const [hasReminder, setHasReminder] = useState<boolean | null>(null);
   const [nudgeDismissed, setNudgeDismissed] = useState(() => getFlag('nexis.push_nudge_dismissed') === '1');
+  const [shareCard, setShareCard] = useState<ShareCard | null>(null);
   const nudgeTracked = useRef(false);
   const input = useRef<TextInput>(null);
   const list = useRef<ScrollView>(null);
@@ -238,7 +240,9 @@ export function ChatScreen({ navigation }: Props) {
             <HeartPoints value={shownHearts} />
           </Pressable>
           {!!data?.streak?.current && (
-            <Text style={s.tiny}>连续陪伴 {data.streak.current} 天</Text>
+            <Pressable onPress={() => open('growth')}>
+              <Text style={s.tiny}>🔥 连续 {data.streak.current} 天</Text>
+            </Pressable>
           )}
           <View style={{ flex: 1 }} />
           <Link label={shownVip ? '管理 VIP' : '7 天免费试用'} onPress={() => navigation.navigate('Subscription')} />
@@ -252,7 +256,7 @@ export function ChatScreen({ navigation }: Props) {
           <View style={s.nudgeBanner}>
             <Text style={[s.tiny, { flex: 1, color: '#f3e5f5' }]}>
               {data.nudge.dueReviews > 0
-                ? `有 ${data.nudge.dueReviews} 句英语到期啦，开启提醒不再错过复习`
+                ? `有 ${data.nudge.dueReviews} 句外语到期啦，开启提醒不再错过复习`
                 : '开启每日提醒，不错过复习与新约会邀请'}
             </Text>
             <Pressable onPress={() => open('settings')}>
@@ -340,7 +344,12 @@ export function ChatScreen({ navigation }: Props) {
             </View>
             {warning}
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
-              {panel === 'growth' && <GrowthModalContent onChanged={() => setRetry(n => n + 1)} />}
+              {panel === 'growth' && (
+                <GrowthModalContent
+                  onChanged={() => setRetry(n => n + 1)}
+                  onOpenShareCard={card => { setPanel(undefined); setShareCard(card); }}
+                />
+              )}
               {panel === 'portrait' && <View style={s.gallery}><Character profile={profile!} outfit={outfit} mood={mood} /></View>}
               {panel === 'timeline' && data && <Timeline events={data.timeline} disabled={busy}
                 remove={messageId => act('unpin', { messageId })} />}
@@ -406,6 +415,7 @@ export function ChatScreen({ navigation }: Props) {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      <ShareCardModal card={shareCard} onClose={() => setShareCard(null)} />
     </KeyboardAvoidingView>
   );
 }

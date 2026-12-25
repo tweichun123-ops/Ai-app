@@ -71,6 +71,13 @@ def database():
             db.execute("""CREATE TABLE IF NOT EXISTS referrals (
                 user_id TEXT PRIMARY KEY, invite_code TEXT UNIQUE NOT NULL,
                 referred_by TEXT, redeemed_at TEXT, created_at TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS inventory (
+                user_id TEXT PRIMARY KEY, streak_freezes INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS checkin_stamps (
+                user_id TEXT NOT NULL, day TEXT NOT NULL, stamp_index INTEGER NOT NULL,
+                reward_desc TEXT NOT NULL, claimed_at TEXT NOT NULL,
+                PRIMARY KEY(user_id, day))""")
             yield db
     finally:
         db.close()

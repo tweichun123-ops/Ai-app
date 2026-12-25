@@ -427,6 +427,9 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "growth/events": self.handle_growth_events,
                 "growth/referral/redeem": self.handle_referral_redeem,
                 "growth/share-card": self.handle_share_card,
+                "growth/checkin/claim": self.handle_checkin_claim,
+                "growth/quests/claim": self.handle_quests_claim,
+                "growth/streak-freeze/buy": self.handle_streak_freeze_buy,
                 "chat/start": self.handle_chat,
                 "chat/journey": self.handle_chat,
                 "chat/messages": self.handle_chat,
@@ -460,6 +463,8 @@ class JsonHandler(BaseHTTPRequestHandler):
             "growth/config": self.handle_growth_config,
             "growth/dashboard": self.handle_growth_dashboard,
             "growth/referral": self.handle_referral_get,
+            "growth/checkin": self.handle_checkin_get,
+            "growth/quests": self.handle_quests_get,
             "closet/items": self.handle_closet_items,
             "closet/preview": self.handle_closet_preview,
             "customization-records": self.handle_records,
@@ -742,6 +747,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         user, _session = self._require_user_auth(path)
         if not user:
             return
+        state = storage.load_chat(user.user_id) or {}
+        day = chat.today(state.get("tzOffset", 480))
         self._send(200, {
             "data": {
                 "experiments": analytics.assignments(user.user_id),
@@ -749,6 +756,8 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "referral": economy.referral_summary(user.user_id),
                 "subscription": economy.subscription_status(user.user_id),
                 "isGuest": user.is_guest,
+                "streakFreezes": economy.get_streak_freezes(user.user_id),
+                "checkin": economy.checkin_status(user.user_id, day),
             }
         })
 
@@ -822,6 +831,54 @@ class JsonHandler(BaseHTTPRequestHandler):
         except ValueError as error:
             return self._send(400, {"message": str(error)})
         self._send(200, {"data": card})
+
+    def handle_checkin_get(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        state = storage.load_chat(user.user_id) or {}
+        self._send(200, {"data": economy.checkin_status(user.user_id, chat.today(state.get("tzOffset", 480)))})
+
+    def handle_checkin_claim(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        state = storage.load_chat(user.user_id) or {}
+        try:
+            result = economy.claim_checkin(user.user_id, chat.today(state.get("tzOffset", 480)))
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        self._send(200, {"message": f"签到成功：{result['granted']['label']}", "data": result})
+
+    def handle_quests_get(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        persona = self._get_or_create_persona(user)
+        state = storage.load_chat(user.user_id) or {}
+        self._send(200, {"data": economy.daily_quests_status(user.user_id, state, persona, chat.today(state.get("tzOffset", 480)))})
+
+    def handle_quests_claim(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        persona = self._get_or_create_persona(user)
+        state = storage.load_chat(user.user_id) or {}
+        try:
+            result = economy.claim_daily_quest_chest(user.user_id, state, persona, chat.today(state.get("tzOffset", 480)))
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        self._send(200, {"message": f"宝箱已开启：+{result['reward']} 心动值", "data": result})
+
+    def handle_streak_freeze_buy(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        try:
+            result = economy.buy_streak_freeze(user.user_id)
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        self._send(200, {"message": "已兑换 1 张连胜冻结卡", "data": result})
 
     def handle_customize_appearance(self, path: str):
         user, _session = self._require_user_auth(path)

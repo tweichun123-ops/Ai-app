@@ -189,6 +189,13 @@ export function userApi(
       call<{ referral: ReferralSummary; wallet: WalletSummary }>('growth/referral/redeem', { inviteCode }),
     shareCard: (kind: ShareCard['kind'], refId?: string) =>
       call<ShareCard>('growth/share-card', { kind, ...(refId !== undefined ? { refId } : {}) }),
+    checkin: () => call<import('../types/chat').CheckinStatus>('growth/checkin'),
+    claimCheckin: () => call<import('../types/chat').CheckinStatus>('growth/checkin/claim', {}),
+    dailyQuests: () => call<import('../types/chat').DailyQuestsStatus>('growth/quests'),
+    claimQuestChest: () =>
+      call<{ quests: import('../types/chat').DailyQuestsStatus; hearts: number; reward: number }>('growth/quests/claim', {}),
+    buyStreakFreeze: () =>
+      call<{ streakFreezes: number; hearts: number; cost: number }>('growth/streak-freeze/buy', {}),
     logout: () => call('logout', {}),
   };
 }

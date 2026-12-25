@@ -54,7 +54,7 @@ export type VoiceTurn = {
 };
 
 export type Trip = {
-  key: string; title: string; skill: string; scenes: string[];
+  key: string; lang?: 'en-US' | 'ja-JP' | 'ko-KR'; title: string; skill: string; scenes: string[];
   lines: { question: string; task: string; sample: string; tip: string }[];
   completed: number; card: [string, string, string] | null;
 };
@@ -70,11 +70,15 @@ export type StoryAction =
   | { action: 'theme'; scene: SceneKey | null }
   | { action: 'choose'; scene: SceneKey; stage: number; option: number; path?: number };
 export type GrowthAction =
-  | { trip: string; step: number; text: string; offsetMinutes?: number }
-  | (StoryAction & { hero: string; offsetMinutes?: number });
+  | { trip: string; step: number; text: string; language?: 'en-US' | 'ja-JP' | 'ko-KR'; offsetMinutes?: number }
+  | { language: 'en-US' | 'ja-JP' | 'ko-KR'; offsetMinutes?: number }
+  | (StoryAction & { hero: string; language?: 'en-US' | 'ja-JP' | 'ko-KR'; offsetMinutes?: number });
 export type SkillRow = {
-  trip: string; step: number; task: string; passed: boolean; reviews: number;
+  trip: string; lang?: 'en-US' | 'ja-JP' | 'ko-KR'; step: number; task: string; passed: boolean; reviews: number;
   due: string | null; ready: boolean; retry: boolean; last: string | null;
+};
+export type LanguageSummary = {
+  practiced: number; total: number; due: number; completedTrips: number; totalTrips: number;
 };
 export type DateScene = {
   key: SceneKey; name: string; unlocked: boolean; choices: number[]; requirement: string;
@@ -85,13 +89,15 @@ export type Growth = {
   hero: Hero;
   stage: string; goal: string; finished: number; visited: number; dates: DateScene[];
   day: string; rows: SkillRow[]; scene: SceneKey | null; reviewCount: number;
+  language?: 'en-US' | 'ja-JP' | 'ko-KR';
+  languagesSummary?: Record<'en-US' | 'ja-JP' | 'ko-KR', LanguageSummary>;
 };
 export type Hero = {
   code: string; name: string; title: string; days: number;
   traits: { name: string; score: number }[]; tendency: string | null;
   voice: [string, string] | null; situation: string; options: string[]; reply: string | null;
   chapters: { name: string; need: number; text: string | null }[];
-  streak?: StreakInfo;
+  streak?: StreakInfo & { frozenDaysCount?: number };
 };
 
 export type WalletEntry = {
@@ -141,16 +147,49 @@ export type ReferralSummary = {
   shareLink: string;
 };
 
+export type CheckinReward = {
+  day: number;
+  kind: 'hearts' | 'freeze';
+  amount: number;
+  label: string;
+  claimed: boolean;
+};
+
+export type CheckinStatus = {
+  claimedCount: number;
+  totalDays: number;
+  claimedToday: boolean;
+  completed: boolean;
+  rewards: CheckinReward[];
+  streakFreezes: number;
+  hearts: number;
+  granted?: { day: number; kind: 'hearts' | 'freeze'; amount: number; label: string };
+};
+
+export type DailyQuestsStatus = {
+  day: string;
+  quests: { key: string; title: string; done: boolean }[];
+  completedCount: number;
+  totalCount: number;
+  canClaimChest: boolean;
+  chestClaimed: boolean;
+  chestReward: number;
+};
+
 export type GrowthConfig = {
   experiments: Record<string, 'control' | 'treatment'>;
   wallet: WalletSummary;
   referral: ReferralSummary;
   subscription: SubscriptionStatus;
   isGuest: boolean;
+  streakFreezes?: number;
+  checkin?: CheckinStatus;
 };
 
 export type ShareCard = {
-  kind: 'trip' | 'date' | 'hero' | 'profile';
+  kind: 'trip' | 'date' | 'hero' | 'profile' | 'weekly';
+  lang?: 'en-US' | 'ja-JP' | 'ko-KR';
+  rarityLabel?: string;
   title: string;
   subtitle: string;
   quoteEn: string;

@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { DateScene, Growth, StoryAction, SceneKey, Trip } from '../types/chat';
 import { Scenery } from './Scenery';
 
-const tabs = ['他的成长', '双人旅程', '英语进度', '专属约会'] as const;
+const tabs = ['他的成长', '双人旅程', '外语进度', '专属约会'] as const;
 export type Section = typeof tabs[number];
 
 export function GrowthHeader({ growth, section, change }: {
@@ -29,8 +29,9 @@ export function GrowthHeader({ growth, section, change }: {
   </>;
 }
 
-export function StudyPanel({ growth, trips, start }: {
+export function StudyPanel({ growth, trips, start, onWeeklyShare }: {
   growth: Growth; trips: Trip[]; start: (index: number, step: number) => void;
+  onWeeklyShare?: () => void;
 }) {
   const { rows, reviewCount, day } = growth;
   const stats = [
@@ -44,7 +45,14 @@ export function StudyPanel({ growth, trips, start }: {
         <Text style={s.heading}>{n} 句</Text><Text style={s.small}>{title}</Text>
       </View>)}
     </View>
-    <Text style={s.small}>按北京时间统计。首次通过后在第 1、3、7 天复习，晚练顺延，提前练习不计轮次。</Text>
+    <View style={s.row}>
+      <Text style={[s.small, s.flex]}>首次通过后在第 1、3、7 天复习，晚练顺延，提前练习不计轮次。</Text>
+      {!!onWeeklyShare && (
+        <Pressable hitSlop={6} onPress={onWeeklyShare}>
+          <Text style={s.mint}>本周战报海报 (+10 ♥)</Text>
+        </Pressable>
+      )}
+    </View>
     {trips.map((trip, index) => (
       <View key={trip.key} style={s.box}>
         <View style={s.row}>

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { errorText, sendCode } from '../services/api';
 import { useAccount } from '../services/session';
-import { GrowthDashboard, ReferralSummary } from '../types/chat';
+import { CheckinStatus, DailyQuestsStatus, GrowthDashboard, ReferralSummary, ShareCard } from '../types/chat';
 
 async function copyOrShare(text: string): Promise<string> {
   if (Platform.OS === 'web') {
@@ -21,9 +21,17 @@ async function copyOrShare(text: string): Promise<string> {
   return '已打开系统分享面板。';
 }
 
-export function GrowthModalContent({ onChanged }: { onChanged?: () => void }) {
+export function GrowthModalContent({
+  onChanged,
+  onOpenShareCard,
+}: {
+  onChanged?: () => void;
+  onOpenShareCard?: (card: ShareCard) => void;
+}) {
   const { api, isGuest, setHeartsBalance, markBoundPhone, refreshGrowth } = useAccount();
-  const [tab, setTab] = useState<'invite' | 'dashboard'>('invite');
+  const [tab, setTab] = useState<'tasks' | 'invite' | 'dashboard'>('tasks');
+  const [checkin, setCheckin] = useState<CheckinStatus>();
+  const [quests, setQuests] = useState<DailyQuestsStatus>();
   const [referral, setReferral] = useState<ReferralSummary>();
   const [dashboard, setDashboard] = useState<GrowthDashboard>();
   const [friendCode, setFriendCode] = useState('');
@@ -44,17 +52,95 @@ export function GrowthModalContent({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => {
     let active = true;
     setError('');
-    if (tab === 'invite') {
+    if (tab === 'tasks') {
+      Promise.all([api.checkin(), api.dailyQuests()])
+        .then(([c, q]) => {
+          if (!active) return;
+          setCheckin(c);
+          setQuests(q);
+          setHeartsBalance(c.hearts);
+        })
+        .catch(e => { if (active) setError(errorText(e)); });
+    } else if (tab === 'invite') {
       api.referral().then(r => { if (active) setReferral(r); }).catch(e => { if (active) setError(errorText(e)); });
     } else {
       api.growthDashboard(14).then(d => { if (active) setDashboard(d); }).catch(e => { if (active) setError(errorText(e)); });
     }
     return () => { active = false; };
-  }, [api, tab]);
+  }, [api, tab, setHeartsBalance]);
+
+  async function doCheckin() {
+    if (busy || !checkin || checkin.claimedToday || checkin.completed) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await api.claimCheckin();
+      setCheckin(updated);
+      setHeartsBalance(updated.hearts);
+      setNotice(`签到成功！已领取「${updated.granted?.label || '每日奖励'}」`);
+      onChanged?.();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function claimChest() {
+    if (busy || !quests?.canClaimChest) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api.claimQuestChest();
+      setQuests(res.quests);
+      setHeartsBalance(res.hearts);
+      setNotice(`宝箱已开启！获得 ♥ +${res.reward} 心动值`);
+      onChanged?.();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function buyFreeze() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api.buyStreakFreeze();
+      setHeartsBalance(res.hearts);
+      setCheckin(prev => prev ? { ...prev, streakFreezes: res.streakFreezes, hearts: res.hearts } : prev);
+      setNotice(`兑换成功！当前拥有 ${res.streakFreezes} 张连胜冻结卡。`);
+      onChanged?.();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openWeeklyReport() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const card = await api.shareCard('weekly');
+      setHeartsBalance(card.hearts);
+      onOpenShareCard?.(card);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function shareInvite() {
     if (!referral) return;
-    const text = `我在 Nexis 和 AI 搭档边聊边练口语，填写我的邀请码 ${referral.inviteCode}，双方各得 ${referral.rewardPerInvite} 心动值！${referral.shareLink}`;
+    const text = `我在 Nexis 和 AI 搭档边聊边练英/日/韩口语，填写我的邀请码 ${referral.inviteCode}，双方各得 ${referral.rewardPerInvite} 心动值！${referral.shareLink}`;
     try {
       setNotice(await copyOrShare(text));
       void api.track('share_card_copied', { kind: 'referral' });
@@ -124,8 +210,11 @@ export function GrowthModalContent({ onChanged }: { onChanged?: () => void }) {
   return (
     <View style={{ gap: 12 }}>
       <View style={s.tabs}>
+        <Pressable onPress={() => setTab('tasks')} style={[s.tab, tab === 'tasks' && s.tabActive]}>
+          <Text style={[s.tabText, tab === 'tasks' && s.tabTextActive]}>活动/任务</Text>
+        </Pressable>
         <Pressable onPress={() => setTab('invite')} style={[s.tab, tab === 'invite' && s.tabActive]}>
-          <Text style={[s.tabText, tab === 'invite' && s.tabTextActive]}>邀请与账号</Text>
+          <Text style={[s.tabText, tab === 'invite' && s.tabTextActive]}>邀请/账号</Text>
         </Pressable>
         <Pressable onPress={() => setTab('dashboard')} style={[s.tab, tab === 'dashboard' && s.tabActive]}>
           <Text style={[s.tabText, tab === 'dashboard' && s.tabTextActive]}>增长看板</Text>
@@ -135,7 +224,58 @@ export function GrowthModalContent({ onChanged }: { onChanged?: () => void }) {
       {!!notice && <Text style={s.mint}>{notice}</Text>}
       {!!error && <Text style={s.error}>{error}</Text>}
 
-      {tab === 'invite' ? (
+      {tab === 'tasks' ? (
+        <>
+          <View style={s.box}>
+            <Text style={s.heading}>七日心动签到　{checkin ? `${checkin.claimedCount}/${checkin.totalDays}` : ''}</Text>
+            <View style={s.stampGrid}>
+              {checkin?.rewards.map(r => (
+                <View key={r.day} style={[s.stamp, r.claimed && s.stampDone, r.kind === 'freeze' && s.stampSpecial]}>
+                  <Text style={s.stampDay}>D{r.day}</Text>
+                  <Text style={s.stampLabel}>{r.claimed ? '✓' : r.kind === 'freeze' ? '冻结卡' : `+${r.amount}`}</Text>
+                </View>
+              ))}
+            </View>
+            <Pressable disabled={busy || !checkin || checkin.claimedToday || checkin.completed}
+              onPress={doCheckin}
+              style={[s.btnPrimary, (!checkin || checkin.claimedToday || checkin.completed) && s.dim]}>
+              <Text style={s.btnText}>
+                {checkin?.completed ? '已全部领完' : checkin?.claimedToday ? '今日已签到' : '领取今日心动签到'}
+              </Text>
+            </Pressable>
+          </View>
+
+          <View style={s.box}>
+            <Text style={s.heading}>每日三小目标　{quests ? `${quests.completedCount}/${quests.totalCount}` : ''}</Text>
+            {quests?.quests.map(q => (
+              <Text key={q.key} style={[s.note, q.done && s.mint]}>
+                {q.done ? '☑' : '☐'}  {q.title}
+              </Text>
+            ))}
+            <Pressable disabled={busy || !quests?.canClaimChest}
+              onPress={claimChest}
+              style={[s.btnPrimary, !quests?.canClaimChest && s.dim]}>
+              <Text style={s.btnText}>
+                {quests?.chestClaimed ? '今日宝箱已领取' : `领取每日宝箱 (+${quests?.chestReward ?? 30} ♥)`}
+              </Text>
+            </Pressable>
+          </View>
+
+          <View style={s.box}>
+            <View style={s.row}>
+              <Text style={[s.heading, { flex: 1 }]}>连胜冻结卡  ❄️ {checkin?.streakFreezes ?? 0} 张</Text>
+              <Pressable disabled={busy} onPress={buyFreeze} style={s.btnSecondary}>
+                <Text style={s.btnSecText}>♥ 80 兑换</Text>
+              </Pressable>
+            </View>
+            <Text style={s.tiny}>借鉴多邻国连胜护盾：漏签 1 天自动消耗冻结卡保住连续陪伴记录。第 3 天签到也免费赠送 1 张！</Text>
+          </View>
+
+          <Pressable disabled={busy} onPress={openWeeklyReport} style={s.weeklyBtn}>
+            <Text style={s.weeklyBtnText}>生成本周三语战报海报 (+10 ♥)</Text>
+          </Pressable>
+        </>
+      ) : tab === 'invite' ? (
         <>
           {isGuest && (
             <View style={s.box}>
@@ -233,10 +373,16 @@ const s = StyleSheet.create({
   tabs: { flexDirection: 'row', backgroundColor: '#2d263e', borderRadius: 18, padding: 4 },
   tab: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 14 },
   tabActive: { backgroundColor: '#ffb8bb' },
-  tabText: { color: '#ddd0e8', fontSize: 13, fontWeight: '600' },
+  tabText: { color: '#ddd0e8', fontSize: 12, fontWeight: '600' },
   tabTextActive: { color: '#35142b', fontWeight: '700' },
   box: { backgroundColor: '#302940', padding: 14, borderRadius: 16, gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stampGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  stamp: { minWidth: 58, flex: 1, backgroundColor: '#231e33', borderRadius: 12, paddingVertical: 8, alignItems: 'center', borderWidth: 1, borderColor: '#ffffff1a', gap: 2 },
+  stampSpecial: { borderColor: '#95e1cf88' },
+  stampDone: { backgroundColor: '#4c2c46', borderColor: '#ffb8bb' },
+  stampDay: { color: '#c7bbd6', fontSize: 10, fontWeight: '700' },
+  stampLabel: { color: '#fff5ee', fontSize: 11, fontWeight: '700' },
   heading: { color: '#fff3eb', fontSize: 15, fontWeight: '700' },
   code: { color: '#ffcad0', fontSize: 24, fontWeight: '800', letterSpacing: 2, textAlign: 'center', paddingVertical: 4 },
   note: { color: '#d7cbe4', fontSize: 13, lineHeight: 20 },
@@ -246,8 +392,11 @@ const s = StyleSheet.create({
   input: { backgroundColor: '#211d32', color: '#fff', borderRadius: 12, paddingHorizontal: 12, height: 42 },
   btnPrimary: { backgroundColor: '#ffb2b7', borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
   btnText: { color: '#35142b', fontWeight: '700', fontSize: 14 },
-  btnSecondary: { backgroundColor: '#4c324a', borderRadius: 12, paddingHorizontal: 12, height: 42, justifyContent: 'center' },
+  btnSecondary: { backgroundColor: '#4c324a', borderRadius: 12, paddingHorizontal: 12, height: 38, justifyContent: 'center' },
   btnSecText: { color: '#ffcbd0', fontWeight: '600', fontSize: 13 },
+  weeklyBtn: { backgroundColor: '#203b37', borderWidth: 1, borderColor: '#95e1cf', borderRadius: 16, paddingVertical: 11, alignItems: 'center' },
+  weeklyBtnText: { color: '#a6e7cd', fontWeight: '700', fontSize: 14 },
+  dim: { opacity: 0.45 },
   kpiRow: { flexDirection: 'row', gap: 8 },
   kpi: { flex: 1, backgroundColor: '#302940', borderRadius: 14, paddingVertical: 12, alignItems: 'center', gap: 4 },
   kpiNum: { color: '#fff3eb', fontSize: 22, fontWeight: '800' },

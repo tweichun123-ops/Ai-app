@@ -46,6 +46,24 @@ def correction(text):
         return {"corrected": fixed, "reason": " ".join(notes)}
 
 
+def correction_for_lang(text, lang):
+    if lang == "en-US":
+        return correction(text)
+    if lang == "ja-JP":
+        if "ますください" in text:
+            return {"corrected": text.replace("ますください", "お願いします"), "reason": "日语里请求对方做某事，直接用「お願いします」或「ください」。"}
+        if "好きですに" in text:
+            return {"corrected": text.replace("好きですに", "が好きです"), "reason": "表达喜欢时，对象后面通常搭配助词「が」。"}
+        return None
+    if lang == "ko-KR":
+        if "주세요해요" in text:
+            return {"corrected": text.replace("주세요해요", "주세요"), "reason": "「주세요」已经是完整礼貌请求结尾，不需要再加「해요」。"}
+        if "좋아해 있어요" in text:
+            return {"corrected": text.replace("좋아해 있어요", "좋아해요"), "reason": "表达喜欢可以直接说「좋아해요」。"}
+        return None
+    return None
+
+
 def asks_about_memory(text):
     return bool(re.search(r"你还?记得|你记住了什么|do you remember (?:about )?me|what do you remember|what do i like|我喜欢.{0,4}什么", text, re.I))
 

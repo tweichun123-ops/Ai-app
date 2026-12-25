@@ -226,22 +226,24 @@ def streak_info(record, day):
     history = sorted({d for d in record.get("history", []) if isinstance(d, str)})
     if not history and record.get("day"):
         history = [record["day"]]
-    history_set = set(history)
+    frozen = sorted({d for d in record.get("frozenDays", []) if isinstance(d, str)})
+    active_days = sorted(set(history) | set(frozen))
+    active_set = set(active_days)
     try:
         anchor = date.fromisoformat(day)
     except ValueError:
-        return {"current": 0, "best": 0, "doneToday": done_today}
+        return {"current": 0, "best": 0, "doneToday": done_today, "frozenDaysCount": len(frozen)}
 
     current_streak = 0
-    cursor = anchor if anchor.isoformat() in history_set else anchor - timedelta(days=1)
-    while cursor.isoformat() in history_set:
+    cursor = anchor if anchor.isoformat() in active_set else anchor - timedelta(days=1)
+    while cursor.isoformat() in active_set:
         current_streak += 1
         cursor -= timedelta(days=1)
 
     best = 0
     run = 0
     prev = None
-    for item in history:
+    for item in active_days:
         try:
             parsed = date.fromisoformat(item)
         except ValueError:
@@ -255,7 +257,35 @@ def streak_info(record, day):
             best = run
     if not best and record.get("days", 0) > 0:
         best = max(current_streak, 1)
-    return {"current": current_streak, "best": best, "doneToday": done_today}
+    return {
+        "current": current_streak,
+        "best": best,
+        "doneToday": done_today,
+        "frozenDaysCount": len(frozen),
+    }
+
+
+def apply_streak_freeze_if_needed(record, day, consume_fn):
+    from datetime import date, timedelta
+
+    if record.get("day") == day:
+        return False
+    history = {d for d in record.get("history", []) if isinstance(d, str)}
+    if not history and record.get("day"):
+        history.add(record["day"])
+    frozen = {d for d in record.get("frozenDays", []) if isinstance(d, str)}
+    active = history | frozen
+    try:
+        anchor = date.fromisoformat(day)
+    except ValueError:
+        return False
+    yesterday = (anchor - timedelta(days=1)).isoformat()
+    two_days_ago = (anchor - timedelta(days=2)).isoformat()
+    if yesterday not in active and two_days_ago in active and consume_fn():
+        updated = sorted(frozen | {yesterday})[-30:]
+        record["frozenDays"] = updated
+        return True
+    return False
 
 
 def unlock(record):
