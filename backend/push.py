@@ -88,15 +88,15 @@ def pick_message(uid, hour, local, state):
         if info["current"] >= 2 and not info["doneToday"]:
             best_at_risk = max(best_at_risk, info["current"])
     if best_at_risk >= 2:
-        return f"连续 {best_at_risk} 天的陪伴记录今晚就满格啦，我已经在老地方等你两分钟了哦。"
+        return f"已连续 {best_at_risk} 天记录，今晚花一分钟把这份节奏延续下去吧。"
     due_reviews = sum(1 for r in growth.learning(state, day) if r["ready"] or r["retry"])
     if due_reviews > 0:
-        return f"今天有 {due_reviews} 句外语复习到期啦，花一分钟跟我练完这句吧？"
+        return f"今天有 {due_reviews} 句外语复习到期，花一分钟巩固一下吧。"
     earned = sum(1 for j in state.get("journeys", {}).values() if "at" in j)
     for record in state.get("heroes", {}).values():
         completed_dates = sum(1 for d in record.get("dates", {}).values() if "at" in d)
         if (record.get("days", 0) >= 1 or earned > completed_dates) and completed_dates < len(growth.DATES):
-            return "收到一封新的专属约会邀请，今晚有空一起赴约吗？"
+            return "有一份新的约会故事已解锁，有空时可以去看看。"
     return INVITES[hour][local.toordinal() % 2]
 
 

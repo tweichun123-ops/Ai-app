@@ -50,16 +50,16 @@ function Outfit({ rig, code, id, broad }: { rig: Rig; code: string; id: string; 
       <LinearGradient id={id + 'sky'} x1="0" y1="0" x2="0" y2="1">
         <Stop offset="0" stopColor={shade} stopOpacity={0} />
         <Stop offset="0.49" stopColor={shade} />
-        <Stop offset="1" stopColor="#171629" />
+        <Stop offset="1" stopColor="#2B2826" />
       </LinearGradient>
       <ClipPath id={id + 'cut'}><Path d={seam + ' V625H2Z'} /></ClipPath>
       <RadialGradient id={id + 'shade'}>
-        <Stop offset="0" stopColor="#3a1424" stopOpacity={0.79} />
-        <Stop offset="1" stopColor="#3a1424" stopOpacity={0} />
+        <Stop offset="0" stopColor="#3A2B28" stopOpacity={0.72} />
+        <Stop offset="1" stopColor="#3A2B28" stopOpacity={0} />
       </RadialGradient>
     </Defs>
     <Rect y={172} width={418} height={204} fill={'url(#' + id + 'sky)'} />
-    <Rect y={375} width={418} height={252} fill="#171629" />
+    <Rect y={375} width={418} height={252} fill="#2B2826" />
     <G transform={`translate(${x} ${collar}) scale(${0.79 * broad} 0.80) translate(-314 0)`}>
       <G clipPath={'url(#' + id + 'cut)'}>
         <Image href={clothes} x={-(tile % 2) * 627} y={-Math.floor(tile / 2) * 627} width={1254} height={1254} />
@@ -187,5 +187,5 @@ export function Character({ profile, outfit, mood, mouth = 'rest', listening, st
   </View>;
 }
 const styles = StyleSheet.create({
-  crop: { width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#3c3445' },
+  crop: { width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#EAE3DA' },
 });

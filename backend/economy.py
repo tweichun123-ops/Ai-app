@@ -25,7 +25,7 @@ REWARD_VIP_BONUS = 200
 VIP_PLANS = [
     {
         "planCode": "first_heart",
-        "name": "初见心动",
+        "name": "轻享月卡",
         "price": {"symbol": "¥", "value": "59", "period": "/月", "currency": "CNY"},
         "features": ["无限文字聊天", "每日15分钟通话"],
         "benefits": ["unlimited_text", "daily_call_15m"],
@@ -34,8 +34,8 @@ VIP_PLANS = [
     },
     {
         "planCode": "deep_guard",
-        "name": "深情守护",
-        "badge": "最受欢迎",
+        "name": "畅享会员",
+        "badge": "推荐",
         "price": {"symbol": "¥", "value": "129", "period": "/月", "currency": "CNY"},
         "priceYearly": {"symbol": "¥", "value": "1499", "period": "/年", "currency": "CNY"},
         "features": ["无限次视频通话", "多语种自由切换", "每周5套新款穿搭", "超清画质与音质"],
@@ -45,7 +45,7 @@ VIP_PLANS = [
     },
     {
         "planCode": "eternal_vow",
-        "name": "永恒之约",
+        "name": "终身会员",
         "price": {"symbol": "¥", "value": "2999", "period": "一次性永久买断", "currency": "CNY"},
         "features": ["终身解锁所有功能", "永久专属形象位"],
         "benefits": ["lifetime_all", "all_closet", "permanent_slot"],
@@ -348,11 +348,11 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
             card = trip["endings"][saved["ending"]]
             title, quote_en, quote_zh = card[0], card[1], card[2]
             subtitle = f"双人旅程 · {trip['title']}"
-            rarity_label = "SSR 旅程纪念卡"
+            rarity_label = "旅程纪念卡"
         elif trip:
             title = trip["title"]
             subtitle = f"双人旅程 · {trip['skill']}"
-            rarity_label = "SR 旅程预告"
+            rarity_label = "旅程预告"
     elif kind == "date":
         record = hero.current(state, persona) if persona else {}
         scene_key = ref_id or next(iter(record.get("dates", {})), "tokyo")
@@ -361,11 +361,11 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
             card = growth.ending(scene_key, saved)
             title, quote_en, quote_zh = card[0], card[1], card[2]
             subtitle = f"专属约会 · {growth.DATES[scene_key]['name']}"
-            rarity_label = "SSR 约会结局"
+            rarity_label = "约会纪念卡"
         elif scene_key in growth.DATES:
             title = growth.DATES[scene_key]["name"]
             subtitle = "专属约会纪念卡"
-            rarity_label = "SR 约会邀请"
+            rarity_label = "约会邀请"
     elif kind == "hero":
         arc_title, entries = hero.arc(persona)
         record = hero.current(state, persona)
@@ -379,7 +379,7 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
         subtitle = f"{companion_name} 的私人手记"
         quote_en = (hero.line(record) or ("Stay a little longer with me.",))[0]
         quote_zh = entries[idx]
-        rarity_label = "SR 私人手记"
+        rarity_label = "私人手记"
     elif kind == "weekly":
         record = hero.current(state, persona) if persona else {}
         streak = hero.streak_info(record, day)["current"]
@@ -391,7 +391,7 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
         title = "本周陪伴与外语战报"
         subtitle = f"和 {companion_name} · 连续陪伴 {streak} 天"
         quote_en = f"EN {en_p} · JA {ja_p} · KO {ko_p}  ({total_p} lines mastered)"
-        quote_zh = f"已累计掌握 {total_p} 句三语口语表达，连胜 {streak} 天 · 冻结卡护盾 {get_streak_freezes(user_id)} 张。"
+        quote_zh = f"已累计掌握 {total_p} 句三语口语表达，连胜 {streak} 天 · 保护卡 {get_streak_freezes(user_id)} 张。"
         rarity_label = "周度成长战报"
     elif kind == "profile":
         record = hero.current(state, persona) if persona else {}
@@ -401,7 +401,7 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
         voice = hero.line(record)
         if voice:
             quote_en, quote_zh = voice[0], voice[1]
-        rarity_label = "羁绊名片"
+        rarity_label = "陪伴名片"
     else:
         raise ValueError("不支持的分享卡片类型")
 
@@ -439,13 +439,13 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
 STREAK_FREEZE_COST = 80
 DAILY_QUEST_CHEST_REWARD = 30
 CHECKIN_REWARDS = (
-    (1, "hearts", 30, "初见礼 +30 ♥"),
-    (2, "hearts", 40, "早安咖啡 +40 ♥"),
-    (3, "freeze", 1, "连胜冻结卡 ×1"),
-    (4, "hearts", 50, "双语明信片 +50 ♥"),
-    (5, "hearts", 60, "心跳升级 +60 ♥"),
-    (6, "hearts", 80, "周末约会金 +80 ♥"),
-    (7, "hearts", 150, "限定穿搭基金 +150 ♥"),
+    (1, "hearts", 30, "第 1 天 · +30"),
+    (2, "hearts", 40, "第 2 天 · +40"),
+    (3, "freeze", 1, "连胜保护卡 ×1"),
+    (4, "hearts", 50, "第 4 天 · +50"),
+    (5, "hearts", 60, "第 5 天 · +60"),
+    (6, "hearts", 80, "第 6 天 · +80"),
+    (7, "hearts", 150, "第 7 天 · +150"),
 )
 
 

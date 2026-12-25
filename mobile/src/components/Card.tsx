@@ -1,24 +1,24 @@
 import React, { PropsWithChildren } from 'react';
 import { StyleSheet, View, ViewStyle } from 'react-native';
-import { colors, shadows } from '../theme/theme';
+import { colors, radius, shadows } from '../theme/theme';
 
 type Props = PropsWithChildren<{ glow?: boolean; style?: ViewStyle }>;
 
 export function Card({ children, glow, style }: Props) {
-  return <View style={[styles.card, glow && styles.glow, style]}>{children}</View>;
+  return <View style={[styles.card, glow && styles.selected, style]}>{children}</View>;
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 20,
+    borderRadius: radius.lg,
     padding: 16,
-    backgroundColor: colors.cardBg,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: colors.border,
     ...shadows.soft,
   },
-  glow: {
-    borderColor: 'rgba(255,94,138,0.65)',
-    ...shadows.glow,
+  selected: {
+    borderWidth: 1.5,
+    borderColor: colors.primary,
   },
 });

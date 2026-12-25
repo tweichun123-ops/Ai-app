@@ -66,7 +66,7 @@ export function Reminders() {
       {invites.map(item => <Pressable key={item.hour} accessibilityRole="button"
         accessibilityState={{ selected: hour === item.hour }} disabled={busy}
         style={[s.slot, hour === item.hour && s.chosen]} onPress={() => { setHour(item.hour); setNotice(''); }}>
-        <Text style={s.time}>{item.hour}:00</Text>
+        <Text style={[s.time, hour === item.hour && s.timeChosen]}>{item.hour}:00</Text>
       </Pressable>)}
     </View>
     <Text style={s.note}>{invites.find(item => item.hour === hour)?.text}</Text>
@@ -83,12 +83,13 @@ export function Reminders() {
   </View>;
 }
 const s = StyleSheet.create({
-  box: { backgroundColor: '#312a43', padding: 14, borderRadius: 16, gap: 10 },
-  title: { color: '#fff4ed', fontWeight: '600', fontSize: 16 },
-  note: { color: '#d7cbe4', lineHeight: 21 },
-  row: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
-  slot: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#211d32' },
-  chosen: { backgroundColor: '#883f5c' },
-  time: { color: '#fff6ef' },
-  link: { color: '#ffb6bd', fontWeight: '600', paddingVertical: 7 },
+  box: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7E1D8', padding: 14, borderRadius: 16, gap: 10 },
+  title: { color: '#1F1C1A', fontWeight: '600', fontSize: 15 },
+  note: { color: '#5A534C', fontSize: 13, lineHeight: 20 },
+  row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  slot: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#F1ECE4', borderWidth: 1, borderColor: '#E7E1D8' },
+  chosen: { backgroundColor: '#2F5246', borderColor: '#2F5246' },
+  time: { color: '#1F1C1A', fontWeight: '600', fontSize: 13 },
+  timeChosen: { color: '#FFFFFF' },
+  link: { color: '#24453A', fontWeight: '600', fontSize: 13, paddingVertical: 6 },
 });

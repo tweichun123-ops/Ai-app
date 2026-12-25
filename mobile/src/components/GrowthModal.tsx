@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { errorText, sendCode } from '../services/api';
 import { useAccount } from '../services/session';
+import { colors, heroNames, radius, shadows } from '../theme/theme';
 import { CheckinStatus, DailyQuestsStatus, GrowthDashboard, ReferralSummary, ShareCard } from '../types/chat';
 
 async function copyOrShare(text: string): Promise<string> {
@@ -10,7 +11,7 @@ async function copyOrShare(text: string): Promise<string> {
       const nav = typeof navigator !== 'undefined' ? navigator : undefined;
       if (nav?.clipboard?.writeText) {
         await nav.clipboard.writeText(text);
-        return '已复制邀请文案，快去分享给朋友吧！';
+        return '已复制邀请文案，可粘贴给好友。';
       }
     } catch {
       // Fall through to inline copy hint.
@@ -78,7 +79,7 @@ export function GrowthModalContent({
       const updated = await api.claimCheckin();
       setCheckin(updated);
       setHeartsBalance(updated.hearts);
-      setNotice(`签到成功！已领取「${updated.granted?.label || '每日奖励'}」`);
+      setNotice(`签到成功，已领取「${updated.granted?.label || '每日奖励'}」。`);
       onChanged?.();
     } catch (e) {
       setError(errorText(e));
@@ -96,7 +97,7 @@ export function GrowthModalContent({
       const res = await api.claimQuestChest();
       setQuests(res.quests);
       setHeartsBalance(res.hearts);
-      setNotice(`宝箱已开启！获得 ♥ +${res.reward} 心动值`);
+      setNotice(`已领取每日奖励：+${res.reward} 心动值。`);
       onChanged?.();
     } catch (e) {
       setError(errorText(e));
@@ -114,7 +115,7 @@ export function GrowthModalContent({
       const res = await api.buyStreakFreeze();
       setHeartsBalance(res.hearts);
       setCheckin(prev => prev ? { ...prev, streakFreezes: res.streakFreezes, hearts: res.hearts } : prev);
-      setNotice(`兑换成功！当前拥有 ${res.streakFreezes} 张连胜冻结卡。`);
+      setNotice(`兑换成功，当前拥有 ${res.streakFreezes} 张连胜保护卡。`);
       onChanged?.();
     } catch (e) {
       setError(errorText(e));
@@ -140,7 +141,7 @@ export function GrowthModalContent({
 
   async function shareInvite() {
     if (!referral) return;
-    const text = `我在 Nexis 和 AI 搭档边聊边练英/日/韩口语，填写我的邀请码 ${referral.inviteCode}，双方各得 ${referral.rewardPerInvite} 心动值！${referral.shareLink}`;
+    const text = `我在 Nexis 和 AI 搭档边聊边练英/日/韩口语，填写我的邀请码 ${referral.inviteCode}，双方各得 ${referral.rewardPerInvite} 心动值：${referral.shareLink}`;
     try {
       setNotice(await copyOrShare(text));
       void api.track('share_card_copied', { kind: 'referral' });
@@ -159,7 +160,7 @@ export function GrowthModalContent({
       setReferral(res.referral);
       setHeartsBalance(res.wallet.hearts);
       setFriendCode('');
-      setNotice('绑定成功！你和好友各获得 150 心动值。');
+      setNotice('绑定成功，你和好友各获得 150 心动值。');
       onChanged?.();
     } catch (e) {
       setError(errorText(e));
@@ -198,7 +199,7 @@ export function GrowthModalContent({
       await refreshGrowth();
       setPhone('');
       setOtp('');
-      setNotice('手机号绑定成功！当前进度、记忆和心动值已永久保留。');
+      setNotice('手机号绑定成功，当前进度、记忆和心动值已保留。');
       onChanged?.();
     } catch (e) {
       setError(errorText(e));
@@ -211,13 +212,13 @@ export function GrowthModalContent({
     <View style={{ gap: 12 }}>
       <View style={s.tabs}>
         <Pressable onPress={() => setTab('tasks')} style={[s.tab, tab === 'tasks' && s.tabActive]}>
-          <Text style={[s.tabText, tab === 'tasks' && s.tabTextActive]}>活动/任务</Text>
+          <Text style={[s.tabText, tab === 'tasks' && s.tabTextActive]}>每日计划</Text>
         </Pressable>
         <Pressable onPress={() => setTab('invite')} style={[s.tab, tab === 'invite' && s.tabActive]}>
-          <Text style={[s.tabText, tab === 'invite' && s.tabTextActive]}>邀请/账号</Text>
+          <Text style={[s.tabText, tab === 'invite' && s.tabTextActive]}>邀请与账号</Text>
         </Pressable>
         <Pressable onPress={() => setTab('dashboard')} style={[s.tab, tab === 'dashboard' && s.tabActive]}>
-          <Text style={[s.tabText, tab === 'dashboard' && s.tabTextActive]}>增长看板</Text>
+          <Text style={[s.tabText, tab === 'dashboard' && s.tabTextActive]}>数据概览</Text>
         </Pressable>
       </View>
 
@@ -227,12 +228,12 @@ export function GrowthModalContent({
       {tab === 'tasks' ? (
         <>
           <View style={s.box}>
-            <Text style={s.heading}>七日心动签到　{checkin ? `${checkin.claimedCount}/${checkin.totalDays}` : ''}</Text>
+            <Text style={s.heading}>七日签到　{checkin ? `${checkin.claimedCount}/${checkin.totalDays}` : ''}</Text>
             <View style={s.stampGrid}>
               {checkin?.rewards.map(r => (
-                <View key={r.day} style={[s.stamp, r.claimed && s.stampDone, r.kind === 'freeze' && s.stampSpecial]}>
-                  <Text style={s.stampDay}>D{r.day}</Text>
-                  <Text style={s.stampLabel}>{r.claimed ? '✓' : r.kind === 'freeze' ? '冻结卡' : `+${r.amount}`}</Text>
+                <View key={r.day} style={[s.stamp, r.claimed && s.stampDone, r.kind === 'freeze' && !r.claimed && s.stampSpecial]}>
+                  <Text style={[s.stampDay, r.claimed && s.stampDayDone]}>D{r.day}</Text>
+                  <Text style={[s.stampLabel, r.claimed && s.stampLabelDone]}>{r.claimed ? '已签' : r.kind === 'freeze' ? '保护卡' : `+${r.amount}`}</Text>
                 </View>
               ))}
             </View>
@@ -240,7 +241,7 @@ export function GrowthModalContent({
               onPress={doCheckin}
               style={[s.btnPrimary, (!checkin || checkin.claimedToday || checkin.completed) && s.dim]}>
               <Text style={s.btnText}>
-                {checkin?.completed ? '已全部领完' : checkin?.claimedToday ? '今日已签到' : '领取今日心动签到'}
+                {checkin?.completed ? '已全部领完' : checkin?.claimedToday ? '今日已签到' : '今日签到'}
               </Text>
             </Pressable>
           </View>
@@ -249,49 +250,49 @@ export function GrowthModalContent({
             <Text style={s.heading}>每日三小目标　{quests ? `${quests.completedCount}/${quests.totalCount}` : ''}</Text>
             {quests?.quests.map(q => (
               <Text key={q.key} style={[s.note, q.done && s.mint]}>
-                {q.done ? '☑' : '☐'}  {q.title}
+                {q.done ? '已完成  ' : '未完成  '}{q.title.replace('（+20 ♥）', '（+20）').replace('（+15 ♥）', '（+15）')}
               </Text>
             ))}
             <Pressable disabled={busy || !quests?.canClaimChest}
               onPress={claimChest}
               style={[s.btnPrimary, !quests?.canClaimChest && s.dim]}>
               <Text style={s.btnText}>
-                {quests?.chestClaimed ? '今日宝箱已领取' : `领取每日宝箱 (+${quests?.chestReward ?? 30} ♥)`}
+                {quests?.chestClaimed ? '今日奖励已领取' : `领取完成奖励 (+${quests?.chestReward ?? 30})`}
               </Text>
             </Pressable>
           </View>
 
           <View style={s.box}>
             <View style={s.row}>
-              <Text style={[s.heading, { flex: 1 }]}>连胜冻结卡  ❄️ {checkin?.streakFreezes ?? 0} 张</Text>
+              <Text style={[s.heading, { flex: 1 }]}>连胜保护卡 · {checkin?.streakFreezes ?? 0} 张</Text>
               <Pressable disabled={busy} onPress={buyFreeze} style={s.btnSecondary}>
-                <Text style={s.btnSecText}>♥ 80 兑换</Text>
+                <Text style={s.btnSecText}>80 心动值兑换</Text>
               </Pressable>
             </View>
-            <Text style={s.tiny}>借鉴多邻国连胜护盾：漏签 1 天自动消耗冻结卡保住连续陪伴记录。第 3 天签到也免费赠送 1 张！</Text>
+            <Text style={s.tiny}>漏签 1 天时自动生效，为你保留连续记录。签到第 3 天也免费赠送 1 张。</Text>
           </View>
 
           <Pressable disabled={busy} onPress={openWeeklyReport} style={s.weeklyBtn}>
-            <Text style={s.weeklyBtnText}>生成本周三语战报海报 (+10 ♥)</Text>
+            <Text style={s.weeklyBtnText}>生成本周学习卡片 (+10)</Text>
           </Pressable>
         </>
       ) : tab === 'invite' ? (
         <>
           {isGuest && (
             <View style={s.box}>
-              <Text style={s.heading}>升级正式账号（保留全部进度）</Text>
-              <Text style={s.note}>当前为游客试聊账号，绑定手机号后跨设备登录不丢记忆、穿搭与心动值。</Text>
+              <Text style={s.heading}>绑定手机号（保留全部进度）</Text>
+              <Text style={s.note}>当前为游客体验账号，绑定手机号后跨设备登录不丢记忆、穿搭与心动值。</Text>
               <TextInput value={phone} onChangeText={setPhone} maxLength={11} keyboardType="phone-pad"
-                placeholder="11 位测试号码" placeholderTextColor="#aba0bd" style={s.input} />
+                placeholder="11 位测试号码" placeholderTextColor={colors.inkMuted} style={s.input} />
               <View style={s.row}>
                 <TextInput value={otp} onChangeText={setOtp} maxLength={6} keyboardType="number-pad"
-                  placeholder="6 位验证码" placeholderTextColor="#aba0bd" style={[s.input, { flex: 1 }]} />
+                  placeholder="6 位验证码" placeholderTextColor={colors.inkMuted} style={[s.input, { flex: 1 }]} />
                 <Pressable disabled={busy || wait > 0} onPress={sendBindCode} style={s.btnSecondary}>
                   <Text style={s.btnSecText}>{wait ? `${wait}s` : '获取验证码'}</Text>
                 </Pressable>
               </View>
               <Pressable onPress={() => setConsent(v => !v)}>
-                <Text style={s.tiny}>{consent ? '☑' : '☐'} 同意演示使用协议与隐私说明</Text>
+                <Text style={s.tiny}>{consent ? '已勾选  ' : '未勾选  '}同意演示使用协议与隐私说明</Text>
               </Pressable>
               <Pressable disabled={busy} onPress={bind} style={s.btnPrimary}>
                 <Text style={s.btnText}>{busy ? '绑定中…' : '确认绑定手机号'}</Text>
@@ -304,7 +305,7 @@ export function GrowthModalContent({
             <Text selectable style={s.code}>{referral?.inviteCode || '加载中…'}</Text>
             <Text style={s.note}>
               每成功邀请 1 位好友，双方各得 {referral?.rewardPerInvite ?? 150} 心动值。
-              已邀请 {referral?.invitedCount ?? 0} 人 · 累计获赠 ♥ {referral?.totalHeartsEarned ?? 0}
+              已邀请 {referral?.invitedCount ?? 0} 人 · 累计获赠 {referral?.totalHeartsEarned ?? 0} 心动值
             </Text>
             <Pressable disabled={!referral} onPress={shareInvite} style={s.btnPrimary}>
               <Text style={s.btnText}>复制 / 分享邀请文案</Text>
@@ -316,7 +317,7 @@ export function GrowthModalContent({
               <Text style={s.heading}>填写好友邀请码</Text>
               <View style={s.row}>
                 <TextInput value={friendCode} onChangeText={v => setFriendCode(v.toUpperCase())} maxLength={12}
-                  autoCapitalize="characters" placeholder="输入例如 NX1A2B3C" placeholderTextColor="#aba0bd"
+                  autoCapitalize="characters" placeholder="输入例如 NX1A2B3C" placeholderTextColor={colors.inkMuted}
                   style={[s.input, { flex: 1 }]} />
                 <Pressable disabled={busy || !friendCode.trim()} onPress={redeem} style={s.btnSecondary}>
                   <Text style={s.btnSecText}>领取 +150</Text>
@@ -330,19 +331,19 @@ export function GrowthModalContent({
           <View style={s.kpiRow}>
             <View style={s.kpi}><Text style={s.kpiNum}>{dashboard.active.dau}</Text><Text style={s.tiny}>DAU (24h)</Text></View>
             <View style={s.kpi}><Text style={s.kpiNum}>{dashboard.active.wau}</Text><Text style={s.tiny}>WAU (7d)</Text></View>
-            <View style={s.kpi}><Text style={[s.kpiNum, { color: '#a6e7cd' }]}>{dashboard.active.waec}</Text><Text style={s.tiny}>北极星 WAEC</Text></View>
+            <View style={s.kpi}><Text style={[s.kpiNum, { color: colors.primary }]}>{dashboard.active.waec}</Text><Text style={s.tiny}>核心活跃 WAEC</Text></View>
           </View>
           <View style={s.box}>
-            <Text style={s.heading}>账号与病毒传播（近 {dashboard.windowDays} 天）</Text>
+            <Text style={s.heading}>账号与传播（近 {dashboard.windowDays} 天）</Text>
             <Text style={s.note}>
-              总账号 {dashboard.totals.accounts}（正式 {dashboard.totals.registeredAccounts} / 游客 {dashboard.totals.guestAccounts}） · 在效 VIP {dashboard.totals.vipActive}
+              总账号 {dashboard.totals.accounts}（正式 {dashboard.totals.registeredAccounts} / 游客 {dashboard.totals.guestAccounts}） · 在效会员 {dashboard.totals.vipActive}
             </Text>
             <Text style={s.note}>
               分享卡 {dashboard.viral.shareCardsGenerated} 次 · 裂变绑定 {dashboard.viral.referralsRedeemed} 人 · 预估 K 因子 {dashboard.viral.estimatedKFactor}
             </Text>
           </View>
           <View style={s.box}>
-            <Text style={s.heading}>AARRR 转化漏斗</Text>
+            <Text style={s.heading}>转化漏斗</Text>
             {dashboard.funnel.map(stage => (
               <View key={stage.stage} style={{ gap: 4 }}>
                 <View style={s.row}>
@@ -378,15 +379,15 @@ export function GrowthModalContent({
           )}
           {dashboard.otomeLoops && (
             <View style={s.box}>
-              <Text style={s.heading}>多邻国 × 乙游留存组件</Text>
+              <Text style={s.heading}>留存与互动组件</Text>
               <Text style={s.note}>
-                落地访客 {dashboard.otomeLoops.landingVisitors} 人（转化 {(dashboard.otomeLoops.landingToSignupRate * 100).toFixed(1)}%） · 开场白试听 {dashboard.otomeLoops.voiceTeasersPlayed} 次
+                落地访客 {dashboard.otomeLoops.landingVisitors} 人（转化 {(dashboard.otomeLoops.landingToSignupRate * 100).toFixed(1)}%） · 开场试听 {dashboard.otomeLoops.voiceTeasersPlayed} 次
               </Text>
               <Text style={s.note}>
-                7 日签到 {dashboard.otomeLoops.checkinsClaimed} 次（{dashboard.otomeLoops.checkinUsers} 人） · 每日宝箱 {dashboard.otomeLoops.questChestsClaimed} 次
+                7 日签到 {dashboard.otomeLoops.checkinsClaimed} 次（{dashboard.otomeLoops.checkinUsers} 人） · 每日奖励 {dashboard.otomeLoops.questChestsClaimed} 次
               </Text>
               <Text style={s.note}>
-                冻结卡兑换 {dashboard.otomeLoops.streakFreezesPurchased} 张 · 海报导出 {dashboard.otomeLoops.postersDownloaded} 次
+                保护卡兑换 {dashboard.otomeLoops.streakFreezesPurchased} 张 · 海报导出 {dashboard.otomeLoops.postersDownloaded} 次
               </Text>
             </View>
           )}
@@ -398,25 +399,15 @@ export function GrowthModalContent({
                   渠道「{ch.channel}」 · 落地 {ch.landings} / 注册 {ch.signups}（{(ch.conversionRate * 100).toFixed(1)}%）
                 </Text>
               ))}
-              {dashboard.heroPopularity?.slice(0, 3).map(h => {
-                const nameMap: Record<string, string> = {
-                  kr_college: '韩系大学生',
-                  jp_senior: '日系温柔学长',
-                  us_executive: '欧美商务精英',
-                  sunny_athlete: '阳光运动型',
-                  artistic_musician: '艺术系音乐人',
-                  gentle_researcher: '理工温柔研究员',
-                };
-                return (
-                  <Text key={h.avatarCode} style={s.tiny}>
-                    角色「{nameMap[h.avatarCode] || h.avatarCode}」 · 试听 {h.teasers} / 注册 {h.signups}
-                  </Text>
-                );
-              })}
+              {dashboard.heroPopularity?.slice(0, 3).map(h => (
+                <Text key={h.avatarCode} style={s.tiny}>
+                  角色「{heroNames[h.avatarCode] || h.avatarCode}」 · 试听 {h.teasers} / 注册 {h.signups}
+                </Text>
+              ))}
             </View>
           )}
           <View style={s.box}>
-            <Text style={s.heading}>A/B 实验分桶概况</Text>
+            <Text style={s.heading}>实验分桶概况</Text>
             {Object.entries(dashboard.experiments).map(([key, bucket]) => (
               <Text key={key} style={s.tiny}>
                 {key} · 对照 {bucket.control.users} 人 / 实验 {bucket.treatment.users} 人
@@ -425,43 +416,45 @@ export function GrowthModalContent({
           </View>
         </>
       ) : (
-        <Text style={s.note}>正在加载增长看板…</Text>
+        <Text style={s.note}>正在加载数据概览…</Text>
       )}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', backgroundColor: '#2d263e', borderRadius: 18, padding: 4 },
-  tab: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 14 },
-  tabActive: { backgroundColor: '#ffb8bb' },
-  tabText: { color: '#ddd0e8', fontSize: 12, fontWeight: '600' },
-  tabTextActive: { color: '#35142b', fontWeight: '700' },
-  box: { backgroundColor: '#302940', padding: 14, borderRadius: 16, gap: 10 },
+  tabs: { flexDirection: 'row', backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: 4, borderWidth: 1, borderColor: colors.border },
+  tab: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: radius.sm },
+  tabActive: { backgroundColor: colors.surface, ...shadows.soft },
+  tabText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '500' },
+  tabTextActive: { color: colors.ink, fontWeight: '600' },
+  box: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, padding: 14, borderRadius: radius.lg, gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stampGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  stamp: { minWidth: 58, flex: 1, backgroundColor: '#231e33', borderRadius: 12, paddingVertical: 8, alignItems: 'center', borderWidth: 1, borderColor: '#ffffff1a', gap: 2 },
-  stampSpecial: { borderColor: '#95e1cf88' },
-  stampDone: { backgroundColor: '#4c2c46', borderColor: '#ffb8bb' },
-  stampDay: { color: '#c7bbd6', fontSize: 10, fontWeight: '700' },
-  stampLabel: { color: '#fff5ee', fontSize: 11, fontWeight: '700' },
-  heading: { color: '#fff3eb', fontSize: 15, fontWeight: '700' },
-  code: { color: '#ffcad0', fontSize: 24, fontWeight: '800', letterSpacing: 2, textAlign: 'center', paddingVertical: 4 },
-  note: { color: '#d7cbe4', fontSize: 13, lineHeight: 20 },
-  tiny: { color: '#b9aec9', fontSize: 12, lineHeight: 18 },
-  mint: { color: '#a6e7cd', fontSize: 13, lineHeight: 19 },
-  error: { color: '#ffadb9', fontSize: 13, lineHeight: 19 },
-  input: { backgroundColor: '#211d32', color: '#fff', borderRadius: 12, paddingHorizontal: 12, height: 42 },
-  btnPrimary: { backgroundColor: '#ffb2b7', borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
-  btnText: { color: '#35142b', fontWeight: '700', fontSize: 14 },
-  btnSecondary: { backgroundColor: '#4c324a', borderRadius: 12, paddingHorizontal: 12, height: 38, justifyContent: 'center' },
-  btnSecText: { color: '#ffcbd0', fontWeight: '600', fontSize: 13 },
-  weeklyBtn: { backgroundColor: '#203b37', borderWidth: 1, borderColor: '#95e1cf', borderRadius: 16, paddingVertical: 11, alignItems: 'center' },
-  weeklyBtnText: { color: '#a6e7cd', fontWeight: '700', fontSize: 14 },
+  stamp: { minWidth: 58, flex: 1, backgroundColor: colors.surfaceMuted, borderRadius: radius.sm, paddingVertical: 8, alignItems: 'center', borderWidth: 1, borderColor: colors.border, gap: 2 },
+  stampSpecial: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  stampDone: { backgroundColor: colors.surfaceAccent, borderColor: colors.primary },
+  stampDay: { color: colors.inkMuted, fontSize: 10, fontWeight: '600' },
+  stampDayDone: { color: colors.primaryText },
+  stampLabel: { color: colors.ink, fontSize: 11, fontWeight: '600' },
+  stampLabelDone: { color: colors.primaryText },
+  heading: { color: colors.ink, fontSize: 15, fontWeight: '600' },
+  code: { color: colors.primary, fontSize: 24, fontWeight: '700', letterSpacing: 2, textAlign: 'center', paddingVertical: 4 },
+  note: { color: colors.inkSecondary, fontSize: 13, lineHeight: 20 },
+  tiny: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
+  mint: { color: colors.primaryText, fontSize: 13, fontWeight: '600', lineHeight: 19 },
+  error: { color: colors.danger, fontSize: 13, lineHeight: 19 },
+  input: { backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border, color: colors.ink, borderRadius: radius.sm, paddingHorizontal: 12, height: 42 },
+  btnPrimary: { backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 11, alignItems: 'center' },
+  btnText: { color: colors.inkInverse, fontWeight: '600', fontSize: 14 },
+  btnSecondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.sm, paddingHorizontal: 12, height: 38, justifyContent: 'center' },
+  btnSecText: { color: colors.ink, fontWeight: '600', fontSize: 12 },
+  weeklyBtn: { backgroundColor: colors.surfaceAccent, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md, paddingVertical: 11, alignItems: 'center' },
+  weeklyBtnText: { color: colors.primaryText, fontWeight: '600', fontSize: 14 },
   dim: { opacity: 0.45 },
   kpiRow: { flexDirection: 'row', gap: 8 },
-  kpi: { flex: 1, backgroundColor: '#302940', borderRadius: 14, paddingVertical: 12, alignItems: 'center', gap: 4 },
-  kpiNum: { color: '#fff3eb', fontSize: 22, fontWeight: '800' },
-  barBg: { height: 5, borderRadius: 3, backgroundColor: '#ffffff1c' },
-  barFill: { height: 5, borderRadius: 3, backgroundColor: '#95e1cf' },
+  kpi: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingVertical: 12, alignItems: 'center', gap: 4 },
+  kpiNum: { color: colors.ink, fontSize: 22, fontWeight: '700' },
+  barBg: { height: 5, borderRadius: 3, backgroundColor: colors.surfaceMuted },
+  barFill: { height: 5, borderRadius: 3, backgroundColor: colors.primary },
 });

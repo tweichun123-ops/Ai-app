@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Character } from '../components/Character';
@@ -10,12 +9,13 @@ import { articulation, Mouth } from '../services/articulation';
 import { useAccount } from '../services/session';
 import { DateList, GrowthHeader, HisStory, Section, Story, StudyPanel } from '../components/GrowthPanels';
 import { ShareCardModal } from '../components/ShareCardModal';
+import { colors, radius, shadows } from '../theme/theme';
 import { Growth, ShareCard, StoryAction, SceneKey, Trip } from '../types/chat';
 import { LanguageOption } from '../types/customization';
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Journey'>;
-const tones = ['#264759', '#633e45', '#433861'];
+const cardTones = ['#FFFFFF', '#F5F2EC', '#EEF3F0'];
 const langLabels: Record<LanguageOption, string> = { 'en-US': '英语', 'ja-JP': '日语', 'ko-KR': '韩语' };
 
 function localDay() {
@@ -121,7 +121,7 @@ export function JourneyScreen({ navigation, route }: Props) {
       setTrips(data.trips);
       setGrowth(data.growth);
       if (action.action === 'accompany') {
-        setNotice(growth.hero.traits[action.option].name + ' +1  ·  今天的选择已保存（+20 ♥）');
+        setNotice(growth.hero.traits[action.option].name + ' +1 · 今天的选择已保存（+20）');
       } else if (action.action === 'theme') {
         setNotice(action.scene ? '聊天和语音通话已换上新场景。' : '已恢复默认场景。');
       }
@@ -173,12 +173,12 @@ export function JourneyScreen({ navigation, route }: Props) {
       if (exercise.matched) {
         if (section === '外语进度') {
           move(-1);
-          setNotice(exercise.reviewed ? '复习通过，已记录这一轮（+15 ♥）。' :
-            exercise.first ? '新表达已通过，明天再来复习吧（+15 ♥）。' : '练习通过，本次不重复计入复习轮次。');
+          setNotice(exercise.reviewed ? '复习通过，已记录这一轮（+15）。' :
+            exercise.first ? '新表达已通过，明天再来复习吧（+15）。' : '练习通过，本次不重复计入复习轮次。');
         } else move(selected, step + 1);
       } else {
         setHint(true);
-        setFeedback(exercise.fix ? exercise.fix.corrected + '  ·  ' + exercise.fix.reason :
+        setFeedback(exercise.fix ? exercise.fix.corrected + ' · ' + exercise.fix.reason :
           '还没匹配到这句的目标表达。也可能是另一种正确说法，试试下面的例句。');
       }
     } catch (e) { setProblem(errorText(e)); }
@@ -198,9 +198,9 @@ export function JourneyScreen({ navigation, route }: Props) {
   const showLangSwitcher = !trip && !date && (section === '双人旅程' || section === '外语进度');
 
   return (
-    <LinearGradient colors={[trip ? tones[selected % tones.length] : '#452b45', '#171424']} style={{ flex: 1 }}>
+    <View style={s.root}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[s.frame, { paddingTop: Math.max(20, insets.top), paddingBottom: insets.bottom + 12 }]}>
+        style={[s.frame, { paddingTop: Math.max(18, insets.top), paddingBottom: insets.bottom + 12 }]}>
         <View style={s.row}>
           <Pressable hitSlop={8} disabled={busy && !!growth} onPress={() => trip || date ? move(-1) : navigation.goBack()}>
             <Text style={s.link}>{date ? '← 专属约会' : trip ? (section === '外语进度' ? '← 外语进度' : '← 全部旅程') : '← 聊天'}</Text>
@@ -213,11 +213,11 @@ export function JourneyScreen({ navigation, route }: Props) {
             <Story scene={date} active={date.key === growth.scene} busy={busy}
               playing={audio === 'speaker'} speak={text => speak(text, 'en-US')} act={act}
               onShare={(kind, refId) => void openShare(kind, refId)}>
-              <View style={{ width: 64, height: 78, borderRadius: 16, overflow: 'hidden' }}>
+              <View style={s.miniPortrait}>
                 <Character profile={profile!} outfit={outfit} mouth={mouth} mood="happy" />
               </View>
             </Story>
-            {!!date.card && <Pressable style={s.next} onPress={() => move(-1)}><Text style={s.dark}>查看约会地图</Text></Pressable>}
+            {!!date.card && <Pressable style={s.next} onPress={() => move(-1)}><Text style={s.nextText}>查看约会地图</Text></Pressable>}
           </> : !trip ? <>
             {growth && <GrowthHeader growth={growth} section={section} change={change} />}
             {showLangSwitcher && (
@@ -231,7 +231,7 @@ export function JourneyScreen({ navigation, route }: Props) {
                       <Text style={[s.langTabText, active && s.langTabTextActive]}>
                         {langLabels[lang]}{stat ? ` ${stat.practiced}/${stat.total}` : ''}
                       </Text>
-                      {!!stat?.due && <Text style={[s.dueDot, active && { color: '#35142b' }]}>待复习 {stat.due}</Text>}
+                      {!!stat?.due && <Text style={[s.dueDot, active && s.dueDotActive]}>待复习 {stat.due}</Text>}
                     </Pressable>
                   );
                 })}
@@ -240,7 +240,7 @@ export function JourneyScreen({ navigation, route }: Props) {
             {growth && section === '他的成长' && <HisStory growth={growth} act={act} busy={busy}
               playing={audio === 'speaker'} speak={text => speak(text, 'en-US')} dates={() => change('专属约会')}
               onShare={(kind, refId) => void openShare(kind, refId)}>
-              <View style={{ width: '40%', aspectRatio: 0.77, borderRadius: 15, overflow: 'hidden' }}>
+              <View style={s.heroPortrait}>
                 <Character profile={profile!} outfit={outfit} mouth={mouth} mood={growth.hero.reply ? 'happy' : null} />
               </View>
             </HisStory>}
@@ -250,27 +250,27 @@ export function JourneyScreen({ navigation, route }: Props) {
             {growth && section === '专属约会' && <DateList growth={growth} open={key => { move(-1); setDateKey(key); }} />}
             {growth && section === '双人旅程' && <>
               <Text style={s.note}>
-                选一段{langLabels[studyLang]}故事，用三句话决定结局。每句首次通过奖励 +15 ♥
+                选一段{langLabels[studyLang]}故事，用三句话决定结局。每句首次通过奖励 +15
                 {studyLang !== 'en-US' ? '，支持原生文字或罗马音输入。' : '。'}
               </Text>
               {trips.map((item, i) => (
                 <Pressable key={item.key} onPress={() => move(i, item.completed)}>
-                  <LinearGradient colors={[tones[i % tones.length], '#2c243d']} style={s.card}>
+                  <View style={[s.card, { backgroundColor: cardTones[i % cardTones.length] }]}>
                     <View style={s.row}>
-                      <Text style={s.kicker}>0{i + 1}   /   {item.card ? '已收藏纪念卡' : item.completed + ' / ' + item.lines.length}</Text>
-                      <Text style={s.link}>{item.card ? '看卡片' : item.completed ? '继续' : '出发'}  ›</Text>
+                      <Text style={s.kicker}>0{i + 1} / {item.card ? '已收藏纪念卡' : item.completed + ' / ' + item.lines.length}</Text>
+                      <Text style={s.link}>{item.card ? '看卡片' : item.completed ? '继续' : '出发'} ›</Text>
                     </View>
                     <Text style={s.heading}>{item.title}</Text>
                     <Text style={s.note}>{item.skill}</Text>
                     <View style={s.track}>{item.lines.map((l, n) => <View key={l.task} style={[s.bar, n < item.completed && s.filled]} />)}</View>
-                  </LinearGradient>
+                  </View>
                 </Pressable>
               ))}
-              <Text style={s.mini}>记录练习进度和首张纪念卡，不影响亲密度。练习答案不会写入聊天或记忆本。</Text>
+              <Text style={s.mini}>记录练习进度和首张纪念卡，不影响默契度。练习答案不会写入聊天或记忆本。</Text>
             </>}
-            {busy && <Text style={s.note}>正在翻开旅程…</Text>}
+            {busy && <Text style={s.note}>正在加载旅程…</Text>}
           </> : <>
-            <Text style={s.kicker}>{trip.title}   ✦   {line ? (step + 1) + ' / ' + trip.lines.length : '共同回忆'}</Text>
+            <Text style={s.kicker}>{trip.title} · {line ? (step + 1) + ' / ' + trip.lines.length : '共同回忆'}</Text>
             <View style={s.scene}>
               <View style={[s.art, !line && s.large]}>
                 <Character profile={profile!} outfit={outfit} mouth={mouth} mood={line ? null : 'happy'} listening={audio === 'mic'} />
@@ -278,23 +278,23 @@ export function JourneyScreen({ navigation, route }: Props) {
               {line && <Text style={[s.note, { flex: 1 }]}>{trip.scenes[step]}</Text>}
             </View>
             {line ? <>
-              {!!step && <Text style={s.success}>已练 {step} 句  ·  {trip.skill}</Text>}
+              {!!step && <Text style={s.success}>已练 {step} 句 · {trip.skill}</Text>}
               <View style={s.prompt}>
                 <Text style={s.english}>{line.question}</Text>
                 <Pressable onPress={() => speak(line.question)}><Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档说'}</Text></Pressable>
               </View>
               <Text style={s.heading}>{line.task}</Text>
               <TextInput value={answer} style={s.input} onChangeText={value => { setAnswer(value); setFeedback(''); }} maxLength={240}
-                placeholder={`写下或说出你的${langLabels[activeLang]}回答…`} placeholderTextColor="#afa6be" editable={!busy && audio !== 'mic'}
+                placeholder={`写下或说出你的${langLabels[activeLang]}回答…`} placeholderTextColor={colors.inkMuted} editable={!busy && audio !== 'mic'}
                 onSubmitEditing={submit} />
               <View style={s.row}>
                 <Pressable disabled={busy} onPress={record}><Text style={s.link}>{audio === 'mic' ? '停止收音' : `用${langLabels[activeLang]}说`}</Text></Pressable>
                 <Pressable onPress={() => setHint(!hint)}><Text style={s.link}>{hint ? '收起提示' : '给我提示'}</Text></Pressable>
                 <Pressable disabled={busy || !answer.trim() || audio === 'mic'} style={[s.next, (!answer.trim() || busy) && s.dim]} onPress={submit}>
-                  <Text style={s.dark}>{busy ? '…' : '回应'}</Text>
+                  <Text style={s.nextText}>{busy ? '…' : '回应'}</Text>
                 </Pressable>
               </View>
-              {!!feedback && <Text accessibilityLiveRegion="polite" style={s.success}>{feedback}</Text>}
+              {!!feedback && <Text accessibilityLiveRegion="polite" style={s.accentFeedback}>{feedback}</Text>}
               {hint && <View style={s.prompt}>
                 <Text style={s.note}>{line.tip}</Text>
                 <Text style={s.english}>{line.sample}</Text>
@@ -307,51 +307,57 @@ export function JourneyScreen({ navigation, route }: Props) {
               <Text style={s.note}>{trip.card[2]}</Text>
               <View style={s.row}>
                 <Pressable onPress={() => speak(trip.card![1])}><Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档读卡片'}</Text></Pressable>
-                <Pressable onPress={() => void openShare('trip', trip.key)}><Text style={s.success}>分享纪念卡 (+10 ♥)</Text></Pressable>
+                <Pressable onPress={() => void openShare('trip', trip.key)}><Text style={s.success}>分享纪念卡 (+10)</Text></Pressable>
               </View>
               <Text style={s.success}>已存入共同回忆 · {trip.skill}</Text>
-              <Pressable style={s.next} onPress={() => change('专属约会')}><Text style={s.dark}>去看专属约会</Text></Pressable>
+              <Pressable style={s.next} onPress={() => change('专属约会')}><Text style={s.nextText}>去看专属约会</Text></Pressable>
               <Pressable onPress={() => move(-1)}><Text style={s.link}>挑选下一段旅程</Text></Pressable>
               <Pressable onPress={() => move(selected, 0)}><Text style={s.link}>再练三句 · 保留第一次的卡片</Text></Pressable>
             </>}
           </>}
-          {!!problem && <Text accessibilityLiveRegion="polite" style={s.note}>{problem}</Text>}
+          {!!problem && <Text accessibilityLiveRegion="polite" style={s.errorText}>{problem}</Text>}
           {!!problem && !trip && <Pressable onPress={() => setAttempt(n => n + 1)}><Text style={s.link}>重新加载</Text></Pressable>}
         </ScrollView>
       </KeyboardAvoidingView>
       <ShareCardModal card={shareCard} onClose={() => setShareCard(null)} />
-    </LinearGradient>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  frame: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 560, paddingHorizontal: 20 },
-  list: { gap: 14, paddingVertical: 16 },
+  root: { flex: 1, backgroundColor: colors.bg },
+  frame: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 580, paddingHorizontal: 18 },
+  list: { gap: 14, paddingVertical: 14 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  miniPortrait: { width: 64, height: 78, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
+  heroPortrait: { width: '38%', aspectRatio: 0.77, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
   langTabs: { flexDirection: 'row', gap: 8 },
-  langTab: { flex: 1, backgroundColor: '#251e37', borderRadius: 16, paddingVertical: 8, alignItems: 'center', borderWidth: 1, borderColor: '#ffffff1c', gap: 2 },
-  langTabActive: { backgroundColor: '#95e1cf', borderColor: '#95e1cf' },
-  langTabText: { color: '#e5d6ee', fontSize: 13, fontWeight: '700' },
-  langTabTextActive: { color: '#14332a' },
-  dueDot: { color: '#ffc3b5', fontSize: 10, fontWeight: '700' },
-  card: { padding: 18, borderRadius: 22, gap: 7, borderWidth: 1, borderColor: '#ffffff22' },
-  kicker: { color: '#ffcbba', fontSize: 13, fontWeight: '700' },
-  title: { fontSize: 26, color: '#fff4e9', fontWeight: '700' },
-  heading: { color: '#fff5ee', fontSize: 19, lineHeight: 27, fontWeight: '600' },
-  note: { color: '#ede2ef', fontSize: 15, lineHeight: 23 },
-  mini: { color: '#c9bdce', fontSize: 13, lineHeight: 20 },
-  link: { color: '#ffbdc3', fontWeight: '600', paddingVertical: 8, fontSize: 14 },
+  langTab: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: 9, alignItems: 'center', borderWidth: 1, borderColor: colors.border, gap: 2 },
+  langTabActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  langTabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '600' },
+  langTabTextActive: { color: colors.inkInverse },
+  dueDot: { color: colors.accentText, fontSize: 10, fontWeight: '600' },
+  dueDotActive: { color: '#E6EFEA' },
+  card: { padding: 18, borderRadius: radius.lg, gap: 6, borderWidth: 1, borderColor: colors.border, ...shadows.soft },
+  kicker: { color: colors.accentText, fontSize: 12, fontWeight: '600' },
+  title: { fontSize: 24, color: colors.ink, fontWeight: '700' },
+  heading: { color: colors.ink, fontSize: 18, lineHeight: 25, fontWeight: '600' },
+  note: { color: colors.inkSecondary, fontSize: 14, lineHeight: 22 },
+  mini: { color: colors.inkMuted, fontSize: 12, lineHeight: 19 },
+  link: { color: colors.primaryText, fontWeight: '600', paddingVertical: 6, fontSize: 14 },
   track: { flexDirection: 'row', gap: 6, marginTop: 6 },
-  bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: '#ffffff29' },
-  filled: { backgroundColor: '#9ce8d8' },
+  bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.border },
+  filled: { backgroundColor: colors.primary },
   scene: { flexDirection: 'row', alignItems: 'center', gap: 16, justifyContent: 'center' },
-  art: { width: '38%', aspectRatio: 0.77, borderRadius: 20, overflow: 'hidden' },
-  large: { width: '64%', maxWidth: 208 },
-  english: { color: '#fff4eb', fontSize: 19, lineHeight: 27 },
-  success: { color: '#a6e7cd', fontSize: 14, lineHeight: 22 },
-  prompt: { backgroundColor: '#19162988', borderRadius: 18, padding: 15, gap: 7 },
-  input: { backgroundColor: '#322a40', borderRadius: 15, padding: 15, fontSize: 16, color: 'white' },
-  next: { backgroundColor: '#ffb2b7', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 22 },
-  dark: { color: '#35142b', fontWeight: '700', textAlign: 'center' },
+  art: { width: '38%', aspectRatio: 0.77, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.portraitBg, borderWidth: 1, borderColor: colors.border },
+  large: { width: '62%', maxWidth: 208 },
+  english: { color: colors.ink, fontSize: 18, lineHeight: 26 },
+  success: { color: colors.primaryText, fontSize: 13, lineHeight: 21, fontWeight: '600' },
+  accentFeedback: { color: colors.accentText, fontSize: 13, lineHeight: 21, fontWeight: '500' },
+  errorText: { color: colors.danger, fontSize: 13, lineHeight: 20 },
+  prompt: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 15, gap: 6 },
+  input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, padding: 14, fontSize: 15, color: colors.ink },
+  next: { backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 11, paddingHorizontal: 22 },
+  nextText: { color: colors.inkInverse, fontWeight: '600', fontSize: 14, textAlign: 'center' },
   dim: { opacity: 0.45 },
 });
