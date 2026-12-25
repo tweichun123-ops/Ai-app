@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { DateScene, Growth, StoryAction, SceneKey, Trip } from '../types/chat';
-import { colors, radius, shadows } from '../theme/theme';
+import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Scenery } from './Scenery';
 
 const tabs = ['他的成长', '双人旅程', '外语进度', '专属约会'] as const;
@@ -23,7 +23,8 @@ export function GrowthHeader({ growth, section, change }: {
     <Text style={s.body}>{goal}</Text>
     <View style={s.tabs}>
       {tabs.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: section === t }}
-        onPress={() => change(t)} style={[s.tab, section === t && s.current]}>
+        onPress={() => change(t)}
+        style={({ pressed }) => [s.tab, section === t && s.current, pressed && pressFeedback]}>
         <Text style={[s.label, section === t && s.selected]}>{t}</Text>
       </Pressable>)}
     </View>
@@ -43,14 +44,14 @@ export function StudyPanel({ growth, trips, start, onWeeklyShare }: {
   return <>
     <View style={s.row}>
       {stats.map(([title, n]) => <View key={title} style={s.stat}>
-        <Text style={s.heading}>{n} 句</Text><Text style={s.small}>{title}</Text>
+        <Text style={s.statNum}>{n} 句</Text><Text style={s.small}>{title}</Text>
       </View>)}
     </View>
     <View style={s.row}>
       <Text style={[s.small, s.flex]}>首次通过后在第 1、3、7 天复习，晚练顺延，提前练习不计轮次。</Text>
       {!!onWeeklyShare && (
-        <Pressable hitSlop={6} onPress={onWeeklyShare}>
-          <Text style={s.mint}>本周学习卡片 (+10)</Text>
+        <Pressable hitSlop={6} style={({ pressed }) => pressed && pressFeedback} onPress={onWeeklyShare}>
+          <Text style={s.mint}>本周学习手记 (+10)</Text>
         </Pressable>
       )}
     </View>
@@ -65,7 +66,8 @@ export function StudyPanel({ growth, trips, start, onWeeklyShare }: {
           const status = r.retry ? '再试一次' : r.ready ? '今天复习' :
             !r.passed ? (locked ? '按顺序练习' : '开始练习') :
             r.due ? r.due.slice(5).replace('-', '/') + ' 复习' : '复习完成';
-          return <Pressable key={r.step} disabled={locked} style={[s.row, s.skill]}
+          return <Pressable key={r.step} disabled={locked}
+            style={({ pressed }) => [s.row, s.skill, pressed && !locked && pressFeedback]}
             onPress={() => start(index, r.step)}>
             <View style={s.flex}>
               <Text style={s.body}>{r.task}</Text>
@@ -82,9 +84,10 @@ export function StudyPanel({ growth, trips, start, onWeeklyShare }: {
 export function DateList({ growth, open }: { growth: Growth; open: (key: SceneKey) => void }) {
   return <>
     {growth.dates.map((d) => (
-      <Pressable key={d.key} disabled={!d.unlocked} onPress={() => open(d.key)} style={s.banner}>
-        <Scenery scene={d.key} />
-        <LinearGradient colors={['rgba(31,28,26,0)', 'rgba(31,28,26,0.72)']}
+      <Pressable key={d.key} disabled={!d.unlocked} onPress={() => open(d.key)}
+        style={({ pressed }) => [s.banner, pressed && d.unlocked && pressFeedback]}>
+        <Scenery scene={d.key} editorialTint />
+        <LinearGradient colors={['rgba(31,28,26,0)', 'rgba(31,28,26,0.68)']}
           style={[StyleSheet.absoluteFill, s.shade]}>
           <Text style={s.bannerTitle}>{d.name}</Text>
         </LinearGradient>
@@ -112,10 +115,11 @@ export function Story({ scene, active, busy, playing, speak, act, onShare, child
   const options = path ? path.slice(2) : paths.map(p => p[0]);
   const [english, translation] = card ? [card[1], card[2]] : invite;
   return <>
-    <View style={s.banner}><Scenery scene={key} /></View>
+    <View style={s.banner}><Scenery scene={key} editorialTint /></View>
     <View style={s.row}>
       <Text style={[s.heading, s.flex]}>{scene.name}</Text>
-      <Pressable disabled={busy} hitSlop={6} onPress={() => act({ action: 'theme', scene: active ? null : key })}>
+      <Pressable disabled={busy} hitSlop={6} style={({ pressed }) => pressed && !busy && pressFeedback}
+        onPress={() => act({ action: 'theme', scene: active ? null : key })}>
         <Text style={s.mint}>{active ? '恢复默认场景' : '设为聊天场景'}</Text>
       </Pressable>
     </View>
@@ -130,11 +134,11 @@ export function Story({ scene, active, busy, playing, speak, act, onShare, child
       <Text style={s.english}>{english}</Text>
       <Text style={s.small}>{translation}</Text>
       <View style={s.row}>
-        <Pressable hitSlop={6} onPress={() => speak(english)}>
+        <Pressable hitSlop={6} style={({ pressed }) => pressed && pressFeedback} onPress={() => speak(english)}>
           <Text style={s.accent}>{playing ? '停止朗读' : card ? '听他读纪念卡' : '听他读邀请'}</Text>
         </Pressable>
         {!!card && !!onShare && (
-          <Pressable hitSlop={6} onPress={() => onShare('date', key)}>
+          <Pressable hitSlop={6} style={({ pressed }) => pressed && pressFeedback} onPress={() => onShare('date', key)}>
             <Text style={s.mint}>分享纪念卡 (+10)</Text>
           </Pressable>
         )}
@@ -142,7 +146,8 @@ export function Story({ scene, active, busy, playing, speak, act, onShare, child
     </View>
     {card ? <Text style={s.mint}>{scene.trait} +1 · 已存入共同回忆（完成奖励 +40）</Text> : <>
       <Text style={s.small}>选择 {choices.length + 1} / 2 · 完成结局奖励 +40</Text>
-      {options.map((label, option) => <Pressable key={label} disabled={busy} style={s.choice}
+      {options.map((label, option) => <Pressable key={label} disabled={busy}
+        style={({ pressed }) => [s.choice, pressed && !busy && pressFeedback]}
         onPress={() => act({ action: 'choose', scene: key, stage: choices.length, path: choices[0], option })}>
         <Text style={s.choiceText}>{label} ›</Text>
       </Pressable>)}
@@ -156,22 +161,23 @@ const s = StyleSheet.create({
   line: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.border },
   open: { backgroundColor: colors.accent },
   saved: { backgroundColor: colors.primary },
-  tabs: { flexDirection: 'row', backgroundColor: colors.surfaceMuted, padding: 4, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
+  tabs: { flexDirection: 'row', backgroundColor: colors.surfaceMuted, padding: 4, borderRadius: radius.md },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.sm },
   current: { backgroundColor: colors.surface, ...shadows.soft },
   label: { fontWeight: '500', color: colors.inkSecondary, fontSize: 13 },
   selected: { color: colors.ink, fontWeight: '600' },
   stat: { flex: 1, alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingVertical: 12, borderRadius: radius.md, gap: 4 },
+  statNum: { fontFamily: fonts.serif, fontSize: 19, lineHeight: 25, color: colors.ink, fontWeight: '600', fontVariant: ['tabular-nums'] },
   box: { padding: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, gap: 10 },
-  cardTitle: { fontSize: 15, lineHeight: 22, color: colors.ink, fontWeight: '600' },
+  cardTitle: { fontFamily: fonts.serif, fontSize: 16, lineHeight: 23, color: colors.ink, fontWeight: '600' },
   skill: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 },
-  heading: { fontSize: 17, lineHeight: 24, color: colors.ink, fontWeight: '600' },
-  bannerTitle: { fontSize: 18, lineHeight: 25, color: '#FFFFFF', fontWeight: '600' },
+  heading: { ...typography.h1, fontSize: 18, lineHeight: 26 },
+  bannerTitle: { fontFamily: fonts.serif, fontSize: 20, lineHeight: 27, color: colors.inkInverse, fontWeight: '600', letterSpacing: 0.3 },
   accent: { fontSize: 13, lineHeight: 20, color: colors.accentText, fontWeight: '600' },
   mint: { fontSize: 13, lineHeight: 20, color: colors.primaryText, fontWeight: '600' },
-  english: { fontSize: 17, lineHeight: 24, color: colors.ink },
-  body: { fontSize: 14, lineHeight: 22, color: colors.ink },
-  small: { fontSize: 12, lineHeight: 19, color: colors.inkMuted },
+  english: { ...typography.quote, fontSize: 17, lineHeight: 26 },
+  body: { ...typography.body },
+  small: { ...typography.caption, lineHeight: 19 },
   banner: { overflow: 'hidden', borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   shade: { justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 52 },
   caption: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.surface },
@@ -214,9 +220,12 @@ export function HisStory({ growth, act, children, playing, speak, busy, dates, o
       <Text style={s.body}>{h.situation}</Text>
       {h.reply ? <>
         <Text style={s.mint}>{h.reply}</Text>
-        <Pressable onPress={dates}><Text style={s.accent}>查看约会邀请 ›</Text></Pressable>
+        <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={dates}>
+          <Text style={s.accent}>查看约会邀请 ›</Text>
+        </Pressable>
       </> : h.options.map((label, option) => (
-        <Pressable key={label} disabled={busy} style={[s.row, s.choice]}
+        <Pressable key={label} disabled={busy}
+          style={({ pressed }) => [s.row, s.choice, pressed && !busy && pressFeedback]}
           onPress={() => act({ action: 'accompany', day: growth.day, option })}>
           <Text style={[s.body, s.flex]}>{label}</Text>
           <Text style={s.accent}>{h.traits[option].name} +1</Text>
@@ -227,14 +236,16 @@ export function HisStory({ growth, act, children, playing, speak, busy, dates, o
     {h.voice && <View style={s.box}>
       <Text style={s.english}>{h.voice[0]}</Text>
       <Text style={s.body}>{h.voice[1]}</Text>
-      <Pressable onPress={() => speak(h.voice![0])}><Text style={s.mint}>{playing ? '停止朗读' : '听他的心声'}</Text></Pressable>
+      <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => speak(h.voice![0])}>
+        <Text style={s.mint}>{playing ? '停止朗读' : '听他的心声'}</Text>
+      </Pressable>
     </View>}
     <Text style={s.heading}>他的手记 · {h.title}　{pages.length}/{h.chapters.length}</Text>
     {pages.map(c => <View key={c.need} style={s.box}>
       <View style={s.row}>
         <Text style={s.cardTitle}>{c.name}</Text>
         {!!onShare && (
-          <Pressable hitSlop={6} onPress={() => onShare('hero', String(c.idx))}>
+          <Pressable hitSlop={6} style={({ pressed }) => pressed && pressFeedback} onPress={() => onShare('hero', String(c.idx))}>
             <Text style={s.mint}>分享 (+10)</Text>
           </Pressable>
         )}

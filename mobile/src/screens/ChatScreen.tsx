@@ -1,4 +1,5 @@
 import { Reminders } from '../components/Reminders';
+import { GrowthDashboardPanel } from '../components/GrowthDashboardPanel';
 import { GrowthModalContent } from '../components/GrowthModal';
 import { HeartPoints } from '../components/HeartPoints';
 import { ShareCardModal } from '../components/ShareCardModal';
@@ -7,7 +8,7 @@ import { getFlag, setFlag } from '../services/persist';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   AppState, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet,
-  Text, TextInput, useWindowDimensions, View,
+  Text, TextInput, TextStyle, useWindowDimensions, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -17,12 +18,12 @@ import { SceneBackdrop } from '../components/Scenery';
 import { Timeline } from '../components/Timeline';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
-import { colors, radius, shadows } from '../theme/theme';
+import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { ChatAction, ChatMessage, Conversation, Memory, Mood, moods, ShareCard } from '../types/chat';
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
-type Panel = 'memory' | 'bond' | 'settings' | 'timeline' | 'mood' | 'portrait' | 'growth';
+type Panel = 'memory' | 'bond' | 'settings' | 'timeline' | 'mood' | 'portrait' | 'growth' | 'dashboard';
 const starters = [
   ['今天的心情', 'I had a long day at work.'],
   ['咖啡馆', 'Can I get an iced latte?'],
@@ -40,7 +41,8 @@ const topics = [
 
 function Link({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} hitSlop={4}>
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} hitSlop={4}
+      style={({ pressed }) => pressed && !disabled && pressFeedback}>
       <Text style={[s.link, disabled && s.dim]}>{label}</Text>
     </Pressable>
   );
@@ -64,9 +66,8 @@ function Bubble({ message: m, remember, practice, saved, pinned, pin, changeMood
         {mine && <Link label={pinned ? '已收藏' : '收藏'} disabled={pinned} onPress={pin} />}
         {mine ? <Link label={saved ? '已记住' : '记住'} disabled={saved} onPress={remember} />
           : <Link label={translate ? '收起译文' : '查看译文'} onPress={() => setTranslate(!translate)} />}
-        {m.engine === 'fallback' && <Text style={s.tiny}>模型暂不可用 · 离线回复</Text>}
+        {m.engine === 'fallback' && <Text style={s.tiny}>离线回复</Text>}
         {m.engine === 'memory' && <Text style={s.tiny}>来自记忆本</Text>}
-        {m.engine === 'model' && <Text style={s.tiny}>AI 回复</Text>}
       </View>
       {fix && (
         <View style={s.fix}>
@@ -214,7 +215,17 @@ export function ChatScreen({ navigation }: Props) {
     <Text style={[s.note, { flex: 1, color: colors.danger }]}>{error}</Text>
     <Link label="刷新会话" onPress={() => { open(); setRetry(n => n + 1); }} />
   </View>;
-  const engine = useModel ? data?.localModel ? '本地 AI' : '联网 AI' : '离线练习';
+  const engine = useModel ? data?.localModel ? '本地模型' : '联网对话' : '离线练习';
+  const panelTitles: Record<Panel, string> = {
+    memory: '记忆本',
+    bond: '对话默契',
+    settings: '聊天设置',
+    timeline: '共同回忆',
+    mood: '这句话的心情',
+    portrait: data?.companion.name || '角色立绘',
+    growth: '每日计划与邀请',
+    dashboard: '增长数据看板（演示）',
+  };
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -222,33 +233,34 @@ export function ChatScreen({ navigation }: Props) {
       <SceneBackdrop scene={data?.scene} />
       <View style={s.frame}>
         <View style={s.header}>
-          <Pressable style={s.avatar} onPress={() => open('portrait')} accessibilityLabel="查看角色立绘">
+          <Pressable style={({ pressed }) => [s.avatar, pressed && pressFeedback]} onPress={() => open('portrait')} accessibilityLabel="查看角色立绘">
             <Character profile={profile!} outfit={outfit} mood={mood} still={!!panel} />
           </Pressable>
-          <Pressable style={{ flex: 1 }} onPress={() => open('settings')}>
+          <Pressable style={({ pressed }) => [{ flex: 1 }, pressed && pressFeedback]} onPress={() => open('settings')}>
             <Text numberOfLines={1} style={s.title}>{data?.companion.name || 'Nexis'}</Text>
-            <Text style={s.tiny}>{engine} · 设置</Text>
+            <Text style={s.subtitle}>设置 · {engine}</Text>
           </Pressable>
           <Link label="计划" disabled={busy || !data} onPress={() => open('growth')} />
           <Link label="衣橱" disabled={busy} onPress={() => navigation.navigate('Wardrobe')} />
           <Link label="记忆" disabled={busy || !data} onPress={() => open('memory')} />
-          <Pressable onPress={() => navigation.navigate('Subscription')} style={[s.vipChip, shownVip && s.vipChipActive]}>
-            <Text style={[s.vipChipText, shownVip && s.vipChipTextActive]}>{shownVip ? '会员' : '会员'}</Text>
+          <Pressable onPress={() => navigation.navigate('Subscription')}
+            style={({ pressed }) => [s.vipChip, shownVip && s.vipChipActive, pressed && pressFeedback]}>
+            <Text style={[s.vipChipText, shownVip && s.vipChipTextActive]}>{shownVip ? '已享会员' : '会员'}</Text>
           </Pressable>
         </View>
 
         <View style={s.statusStrip}>
-          <Pressable onPress={() => navigation.navigate('Wardrobe')}>
+          <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => navigation.navigate('Wardrobe')}>
             <HeartPoints value={shownHearts} />
           </Pressable>
           {!!data?.streak?.current && (
-            <Pressable onPress={() => open('growth')}>
-              <Text style={s.tiny}>· 已连续 {data.streak.current} 天</Text>
+            <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => open('growth')}>
+              <Text style={s.streakText}>连续 {data.streak.current} 天</Text>
             </Pressable>
           )}
           <View style={{ flex: 1 }} />
           {bond && (
-            <Pressable style={s.bondPill} onPress={() => open('bond')}>
+            <Pressable style={({ pressed }) => [s.bondPill, pressed && pressFeedback]} onPress={() => open('bond')}>
               <Text style={s.bondLabel}>Lv.{bond.level} {bond.label}</Text>
               <View style={s.track}><View style={[s.fill, { width: `${Math.min(100, Math.max(0, fraction * 100))}%` }]} /></View>
             </Pressable>
@@ -262,24 +274,26 @@ export function ChatScreen({ navigation }: Props) {
                 ? `有 ${data.nudge.dueReviews} 句外语到期啦，开启提醒不再错过复习`
                 : '开启每日提醒，不错过复习与约会邀请'}
             </Text>
-            <Pressable onPress={() => open('settings')}>
+            <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => open('settings')}>
               <Text style={s.nudgeAction}>去开启</Text>
             </Pressable>
-            <Pressable onPress={() => { setNudgeDismissed(true); setFlag('nexis.push_nudge_dismissed', '1'); }}>
+            <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => { setNudgeDismissed(true); setFlag('nexis.push_nudge_dismissed', '1'); }}>
               <Text style={s.tiny}>暂不</Text>
             </Pressable>
           </View>
         )}
 
         <View style={s.actions}>
-          <Pressable style={s.call} disabled={busy || !data} onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel, scene: data.scene, outfit: data.companion.worn })}>
+          <Pressable style={({ pressed }) => [s.call, pressed && !busy && pressFeedback]} disabled={busy || !data}
+            onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel, scene: data.scene, outfit: data.companion.worn })}>
             <Text style={s.callLabel}>语音通话</Text>
           </Pressable>
-          <Pressable style={s.history} disabled={busy || !data}
+          <Pressable style={({ pressed }) => [s.history, pressed && !busy && pressFeedback]} disabled={busy || !data}
             onPress={() => data && navigation.navigate('Journey', { chatId: data.sessionId, outfit: data.companion.worn })}>
             <Text style={s.historyLabel}>双人旅程</Text>
           </Pressable>
-          <Pressable style={s.history} disabled={busy || !data} onPress={() => open('timeline')}>
+          <Pressable style={({ pressed }) => [s.history, pressed && !busy && pressFeedback]} disabled={busy || !data}
+            onPress={() => open('timeline')}>
             <Text style={s.historyLabel}>共同回忆</Text>
           </Pressable>
         </View>
@@ -295,9 +309,12 @@ export function ChatScreen({ navigation }: Props) {
           }}>
           {data && data.messages.length === 1 && (
             <View style={s.intro}>
-              <Pressable style={[s.hero, height < 760 && { width: 108, height: 126 }]} onPress={() => open('portrait')}><Character profile={profile!} outfit={outfit} mood={mood} /></Pressable>
+              <Pressable style={({ pressed }) => [s.hero, height < 760 && { width: 108, height: 126 }, pressed && pressFeedback]}
+                onPress={() => open('portrait')}>
+                <Character profile={profile!} outfit={outfit} mood={mood} />
+              </Pressable>
               {height >= 760 && <Text style={s.kicker}>{data.companion.language}</Text>}
-              {!data.welcome && <Text style={s.heading}>{profile!.nickname}，今天想聊什么？</Text>}
+              {!data.welcome && <Text style={s.introHeading}>{profile!.nickname}，今天想聊什么？</Text>}
             </View>
           )}
           {!!data?.welcome && data.messages.length === 1 && <View style={s.welcome}>
@@ -326,16 +343,18 @@ export function ChatScreen({ navigation }: Props) {
           <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 8 }}>
             {prompts.map(([label, value]) => (
-              <Pressable key={label} style={s.chip} disabled={busy} onPress={() => fill(value)}>
+              <Pressable key={label} style={({ pressed }) => [s.chip, pressed && !busy && pressFeedback]}
+                disabled={busy} onPress={() => fill(value)}>
                 <Text style={s.chipText}>{label}</Text>
               </Pressable>
             ))}
           </ScrollView>
           <View style={s.inputRow}>
-            <TextInput ref={input} value={draft} onChangeText={setDraft} editable={!busy} style={s.input}
+            <TextInput ref={input} value={draft} onChangeText={setDraft} editable={!busy}
+              style={[s.input, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : undefined]}
               multiline maxLength={1000} placeholder="写一句想说的话…" placeholderTextColor={colors.inkMuted} />
             <Pressable accessibilityRole="button" onPress={send} disabled={busy || !data || !draft.trim()}
-              style={[s.send, (busy || !draft.trim()) && s.dim]}>
+              style={({ pressed }) => [s.send, (busy || !draft.trim()) && s.dim, pressed && !busy && !!draft.trim() && s.sendPressed]}>
               <Text style={s.sendText}>发送</Text>
             </Pressable>
           </View>
@@ -346,7 +365,7 @@ export function ChatScreen({ navigation }: Props) {
         <KeyboardAvoidingView style={s.scrim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={[s.sheet, { paddingBottom: insets.bottom + 20 }]}>
             <View style={s.row}>
-              <Text style={[s.heading, { flex: 1 }]}>{panel && ({ memory: '记忆本', bond: '对话默契', settings: '聊天设置', timeline: '共同回忆', mood: '这句话的心情', portrait: data?.companion.name || '角色立绘', growth: '每日计划与邀请' })[panel]}</Text>
+              <Text style={[s.heading, { flex: 1 }]}>{panel && panelTitles[panel]}</Text>
               <Link label="完成" disabled={busy} onPress={() => open()} />
             </View>
             {warning}
@@ -357,14 +376,21 @@ export function ChatScreen({ navigation }: Props) {
                   onOpenShareCard={card => { setPanel(undefined); setShareCard(card); }}
                 />
               )}
+              {panel === 'dashboard' && (
+                <GrowthDashboardPanel onBack={() => open('settings')} />
+              )}
               {panel === 'portrait' && <View style={s.gallery}><Character profile={profile!} outfit={outfit} mood={mood} /></View>}
               {panel === 'timeline' && data && <Timeline events={data.timeline} disabled={busy}
                 remove={messageId => act('unpin', { messageId })} />}
               {panel === 'mood' && <>
                 <Text style={s.note}>根据这句话的文字推测，可能不准。可以改选或移除标记。</Text>
                 <View style={s.row}>
-                  {(Object.keys(moods) as Mood[]).map(key => <Pressable key={key} style={s.chip}
-                    onPress={() => act('mood', { messageId: editing, mood: key })}><Text style={s.chipText}>{moods[key]}</Text></Pressable>)}
+                  {(Object.keys(moods) as Mood[]).map(key => (
+                    <Pressable key={key} style={({ pressed }) => [s.chip, pressed && pressFeedback]}
+                      onPress={() => act('mood', { messageId: editing, mood: key })}>
+                      <Text style={s.chipText}>{moods[key]}</Text>
+                    </Pressable>
+                  ))}
                 </View>
                 <Link label="移除心情" onPress={() => act('mood', { messageId: editing, mood: null })} />
               </>}
@@ -398,24 +424,45 @@ export function ChatScreen({ navigation }: Props) {
                 <Text style={s.tiny}>每天按设备本地日期重置当日额度，总分保留。</Text>
               </>}
               {panel === 'settings' && <>
-                <Text style={s.blush}>{engine}</Text>
-                <Text style={s.note}>{data?.modelHost
-                  ? `开启后，${data.modelHost} 会处理本次输入、最近 8 条上下文、搭档偏好、默契度阶段和最多 5 条相关记忆。模型回复与纠错可能有误。`
-                  : '当前使用本地话题和常见外语表达建议规则。用 --local-ai 启动预览可开启模型对话。'}</Text>
-                {!!data?.modelHost && <Link label={useModel ? '切换到离线练习' : '启用模型对话'} onPress={() => setModel(!useModel)} />}
-                <Text style={s.note}>心情提示来自文字和语音转写，可点消息下方的心情修改。关闭会移除历史标记。</Text>
-                <Link label={data?.prefs.mood ? '关闭心情提示' : '开启心情提示'}
-                  onPress={() => act('preferences', { mood: !data?.prefs.mood })} />
-                <Text style={s.note}>每天 7 点至 22 点在聊天页问候一次。系统通知可在下方单独设置。</Text>
-                <Link label={data?.prefs.greetings ? '关闭主动问候' : '开启主动问候'}
-                  onPress={() => act('preferences', { greetings: !data?.prefs.greetings })} />
-                <Reminders />
-                <Link label="调整搭档" onPress={() => { open(); navigation.navigate('EditCompanion'); }} />
-                <Text style={s.note}>本地表达建议只覆盖部分常见语法，未提示不代表完全正确。</Text>
-                <Text style={s.note}>本机保留最近 40 轮对话。清空后无法恢复，记忆本、默契度和共同回忆会保留。已收藏的原文可在共同回忆中移除。</Text>
-                <Link disabled={busy} label={confirm === 'clear' ? '确认清空对话' : '清空对话'}
-                  onPress={() => confirm === 'clear' ? act('clear') : setConfirm('clear')} />
-                <Link disabled={busy} label="退出登录" onPress={() => signOut().catch(e => setError(errorText(e)))} />
+                <View style={s.settingsCard}>
+                  <Text style={s.sectionLabel}>对话与偏好</Text>
+                  <Text style={s.blush}>{engine}</Text>
+                  <Text style={s.note}>{data?.modelHost
+                    ? `开启后，${data.modelHost} 会处理本次输入、最近 8 条上下文、搭档偏好、默契度阶段和最多 5 条相关记忆。模型回复与纠错可能有误。`
+                    : '当前使用本地话题和常见外语表达建议规则。用 --local-ai 启动预览可开启模型对话。'}</Text>
+                  {!!data?.modelHost && <Link label={useModel ? '切换到离线练习' : '启用模型对话'} onPress={() => setModel(!useModel)} />}
+                  <View style={s.rule} />
+                  <Text style={s.note}>心情提示来自文字和语音转写，可点消息下方的心情修改。关闭会移除历史标记。</Text>
+                  <Link label={data?.prefs.mood ? '关闭心情提示' : '开启心情提示'}
+                    onPress={() => act('preferences', { mood: !data?.prefs.mood })} />
+                  <View style={s.rule} />
+                  <Text style={s.note}>每天 7 点至 22 点在聊天页问候一次。系统通知可在下方单独设置。</Text>
+                  <Link label={data?.prefs.greetings ? '关闭主动问候' : '开启主动问候'}
+                    onPress={() => act('preferences', { greetings: !data?.prefs.greetings })} />
+                </View>
+
+                <View style={s.settingsGroup}>
+                  <Text style={s.sectionLabel}>每日提醒</Text>
+                  <Reminders />
+                </View>
+
+                <View style={s.settingsCard}>
+                  <Text style={s.sectionLabel}>搭档与记录</Text>
+                  <Link label="调整搭档" onPress={() => { open(); navigation.navigate('EditCompanion'); }} />
+                  <Text style={s.tiny}>本地表达建议只覆盖部分常见语法，未提示不代表完全正确。</Text>
+                  <Text style={s.tiny}>本机保留最近 40 轮对话。清空后无法恢复，记忆本、默契度和共同回忆会保留。已收藏的原文可在共同回忆中移除。</Text>
+                  <View style={s.row}>
+                    <Link disabled={busy} label={confirm === 'clear' ? '确认清空对话' : '清空对话'}
+                      onPress={() => confirm === 'clear' ? act('clear') : setConfirm('clear')} />
+                    <Link disabled={busy} label="退出登录" onPress={() => signOut().catch(e => setError(errorText(e)))} />
+                  </View>
+                </View>
+
+                <Pressable onPress={() => open('dashboard')}
+                  style={({ pressed }) => [s.demoEntry, pressed && pressFeedback]}>
+                  <Text style={s.demoEntryText}>增长数据看板（演示）</Text>
+                  <Text style={s.demoEntryArrow}>›</Text>
+                </Pressable>
               </>}
             </ScrollView>
           </View>
@@ -431,35 +478,38 @@ const s = StyleSheet.create({
   frame: { flex: 1, width: '100%', maxWidth: 700, alignSelf: 'center', paddingHorizontal: 16 },
   header: { flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 8 },
   avatar: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.portraitBg, borderWidth: 1, borderColor: colors.border },
-  title: { color: colors.ink, fontSize: 16, fontWeight: '600', marginBottom: 1 },
+  title: { fontFamily: fonts.serif, color: colors.ink, fontSize: 17, fontWeight: '600', marginBottom: 1 },
+  subtitle: { color: colors.inkMuted, fontSize: 11.5 },
   tiny: { color: colors.inkMuted, fontSize: 12, lineHeight: 17 },
+  streakText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] },
   link: { color: colors.primaryText, fontSize: 13, fontWeight: '500', paddingVertical: 6 },
-  vipChip: { backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
-  vipChipActive: { backgroundColor: colors.surfaceAccent, borderColor: colors.primary },
+  vipChip: { backgroundColor: colors.surfaceMuted, paddingHorizontal: 11, paddingVertical: 5, borderRadius: radius.pill },
+  vipChipActive: { backgroundColor: colors.surfaceAccent },
   vipChipText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '600' },
   vipChipTextActive: { color: colors.primaryText },
-  statusStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-  bondPill: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  statusStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderColor: colors.border },
+  bondPill: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceSubtle, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   bondLabel: { color: colors.inkSecondary, fontSize: 11, fontWeight: '600' },
-  nudgeBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surfaceAccent, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md, paddingVertical: 8, paddingHorizontal: 12, marginTop: 6 },
+  nudgeBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surfaceAccent, borderRadius: radius.md, paddingVertical: 9, paddingHorizontal: 12, marginTop: 8 },
   nudgeAction: { color: colors.primaryText, fontSize: 12, fontWeight: '700' },
   dim: { opacity: 0.45 },
   blush: { color: colors.accentText, fontSize: 14, fontWeight: '600' },
-  track: { width: 48, borderRadius: 4, height: 4, backgroundColor: colors.border },
-  fill: { backgroundColor: colors.accent, height: 4, borderRadius: 4 },
-  actions: { flexDirection: 'row', gap: 8, paddingTop: 8, paddingBottom: 4 },
-  call: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primary },
+  track: { width: 44, borderRadius: 2, height: 3, backgroundColor: colors.border },
+  fill: { backgroundColor: colors.accent, height: 3, borderRadius: 2 },
+  actions: { flexDirection: 'row', gap: 8, paddingTop: 10, paddingBottom: 4 },
+  call: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.primarySoft },
   callLabel: { fontWeight: '600', color: colors.primaryText, fontSize: 13 },
   history: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   historyLabel: { fontWeight: '500', color: colors.ink, fontSize: 13 },
   welcome: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md },
   gallery: { alignSelf: 'center', width: '100%', maxWidth: 360, aspectRatio: 2 / 3, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.portraitBg },
-  thread: { paddingVertical: 12, gap: 10 },
-  intro: { alignItems: 'center', gap: 10, paddingVertical: 8, marginBottom: 4 },
+  thread: { paddingVertical: 14, gap: 11 },
+  intro: { alignItems: 'center', gap: 10, paddingVertical: 12, marginBottom: 4 },
   hero: { width: 144, height: 180, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.portraitBg, borderWidth: 1, borderColor: colors.border },
-  kicker: { marginTop: 2, fontSize: 11, color: colors.inkMuted, letterSpacing: 1, fontWeight: '600' },
-  heading: { color: colors.ink, fontSize: 18, lineHeight: 26, fontWeight: '600' },
-  note: { color: colors.inkSecondary, fontSize: 14, lineHeight: 21 },
+  kicker: { ...typography.overline, marginTop: 2, color: colors.inkMuted },
+  introHeading: { ...typography.h1, textAlign: 'center' },
+  heading: { fontFamily: fonts.serif, color: colors.ink, fontSize: 19, lineHeight: 26, fontWeight: '600' },
+  note: { color: colors.inkSecondary, fontSize: 13.5, lineHeight: 21 },
   turn: { maxWidth: '88%', alignSelf: 'flex-start', gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   bubble: { paddingVertical: 12, paddingHorizontal: 15, borderRadius: radius.lg, borderBottomLeftRadius: 6, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, ...shadows.soft },
@@ -467,8 +517,8 @@ const s = StyleSheet.create({
   speech: { color: colors.ink, fontSize: 15, lineHeight: 23 },
   mineSpeech: { color: colors.inkInverse },
   translation: { color: colors.inkSecondary, fontSize: 13, lineHeight: 20, paddingTop: 8, marginTop: 8, borderTopWidth: 1, borderColor: colors.border },
-  mineTranslation: { color: '#E6EFEA', borderColor: 'rgba(255,255,255,0.22)' },
-  fix: { borderLeftWidth: 2.5, borderColor: colors.primary, backgroundColor: colors.surfaceAccent, borderRadius: radius.sm, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4, gap: 4, marginTop: 4 },
+  mineTranslation: { color: colors.primarySoft, borderColor: 'rgba(255,255,255,0.22)' },
+  fix: { borderLeftWidth: 2, borderColor: colors.primary, backgroundColor: colors.surfaceAccent, borderRadius: radius.sm, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4, gap: 4, marginTop: 4 },
   fixTitle: { color: colors.primaryText, fontWeight: '600', fontSize: 12 },
   composer: { gap: 10, borderTopColor: colors.border, borderTopWidth: 1, paddingTop: 10 },
   chip: { borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 7 },
@@ -476,9 +526,17 @@ const s = StyleSheet.create({
   inputRow: { flexDirection: 'row', gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, padding: 6, borderRadius: radius.lg, alignItems: 'center' },
   input: { flex: 1, color: colors.ink, fontSize: 15, lineHeight: 21, paddingHorizontal: 10, minHeight: 38, maxHeight: 112 },
   send: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.primary },
+  sendPressed: { backgroundColor: colors.primaryPressed },
   sendText: { color: colors.inkInverse, fontSize: 14, fontWeight: '600' },
   scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   sheet: { backgroundColor: colors.bg, width: '100%', maxWidth: 700, maxHeight: '86%', alignSelf: 'center', padding: 20, gap: 14, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderTopWidth: 1, borderColor: colors.border },
   editor: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, color: colors.ink, fontSize: 15, lineHeight: 22, padding: 14, minHeight: 84, textAlignVertical: 'top' },
   box: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md },
+  settingsCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 15, gap: 8 },
+  settingsGroup: { gap: 8 },
+  sectionLabel: { ...typography.overline, color: colors.inkMuted },
+  rule: { height: 1, backgroundColor: colors.border, marginVertical: 4 },
+  demoEntry: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.surfaceMuted, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12 },
+  demoEntryText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500' },
+  demoEntryArrow: { color: colors.inkMuted, fontSize: 16, fontWeight: '500' },
 });

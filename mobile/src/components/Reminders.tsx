@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAccount } from '../services/session';
 import { invites, RemoteStatus } from '../services/invites';
 import * as alerts from '../services/notifications';
+import { colors, pressFeedback, radius, typography } from '../theme/theme';
 
 export function Reminders() {
   const { api } = useAccount();
@@ -65,31 +66,40 @@ export function Reminders() {
     <View style={s.row}>
       {invites.map(item => <Pressable key={item.hour} accessibilityRole="button"
         accessibilityState={{ selected: hour === item.hour }} disabled={busy}
-        style={[s.slot, hour === item.hour && s.chosen]} onPress={() => { setHour(item.hour); setNotice(''); }}>
+        style={({ pressed }) => [s.slot, hour === item.hour && s.chosen, pressed && !busy && pressFeedback]}
+        onPress={() => { setHour(item.hour); setNotice(''); }}>
         <Text style={[s.time, hour === item.hour && s.timeChosen]}>{item.hour}:00</Text>
       </Pressable>)}
     </View>
     <Text style={s.note}>{invites.find(item => item.hour === hour)?.text}</Text>
     {!!remote && <View style={s.row}>
-      <Pressable disabled={busy} onPress={() => save('local')}><Text style={s.link}>{local ? '更新' : '开启'}{web ? '网页通知' : '本机通知'}</Text></Pressable>
-      <Pressable disabled={busy} onPress={() => save('test')}><Text style={s.link}>测试通知</Text></Pressable>
-      {!!on && <Pressable disabled={busy} onPress={() => save('off')}><Text style={s.link}>关闭推送</Text></Pressable>}
+      <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback} onPress={() => save('local')}>
+        <Text style={s.link}>{local ? '更新' : '开启'}{web ? '网页通知' : '本机通知'}</Text>
+      </Pressable>
+      <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback} onPress={() => save('test')}>
+        <Text style={s.link}>测试通知</Text>
+      </Pressable>
+      {!!on && <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback} onPress={() => save('off')}>
+        <Text style={s.link}>关闭推送</Text>
+      </Pressable>}
     </View>}
     {remote?.available && alerts.remoteSupported && <>
       <Text style={s.note}>远程推送会将本机推送令牌和时区偏移交给服务端，通过 Expo 投递。每个账号保留一个远程设备。</Text>
-      <Pressable disabled={busy} onPress={() => save('remote')}><Text style={s.link}>{remote.hour ? '更新远程推送' : '改用远程推送'}</Text></Pressable>
+      <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback} onPress={() => save('remote')}>
+        <Text style={s.link}>{remote.hour ? '更新远程推送' : '改用远程推送'}</Text>
+      </Pressable>
     </>}
     {!!notice && <Text accessibilityLiveRegion="polite" style={s.note}>{notice}</Text>}
   </View>;
 }
 const s = StyleSheet.create({
-  box: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7E1D8', padding: 14, borderRadius: 16, gap: 10 },
-  title: { color: '#1F1C1A', fontWeight: '600', fontSize: 15 },
-  note: { color: '#5A534C', fontSize: 13, lineHeight: 20 },
+  box: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, padding: 14, borderRadius: radius.lg, gap: 10 },
+  title: { ...typography.h3, fontSize: 15 },
+  note: { ...typography.bodyMuted },
   row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  slot: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#F1ECE4', borderWidth: 1, borderColor: '#E7E1D8' },
-  chosen: { backgroundColor: '#2F5246', borderColor: '#2F5246' },
-  time: { color: '#1F1C1A', fontWeight: '600', fontSize: 13 },
-  timeChosen: { color: '#FFFFFF' },
-  link: { color: '#24453A', fontWeight: '600', fontSize: 13, paddingVertical: 6 },
+  slot: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: colors.surfaceMuted },
+  chosen: { backgroundColor: colors.primary },
+  time: { color: colors.ink, fontWeight: '600', fontSize: 13, fontVariant: ['tabular-nums'] },
+  timeChosen: { color: colors.inkInverse },
+  link: { color: colors.primaryText, fontWeight: '600', fontSize: 13, paddingVertical: 6 },
 });

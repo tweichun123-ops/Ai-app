@@ -3,13 +3,21 @@ import { Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react
 import { LinearGradient } from 'expo-linear-gradient';
 import { shareOrDownloadPoster } from '../services/poster';
 import { useAccount } from '../services/session';
-import { colors, radius, shadows } from '../theme/theme';
+import { colors, fonts, pressFeedback, radius, shadows } from '../theme/theme';
 import { ShareCard } from '../types/chat';
 
 function langLabel(lang?: ShareCard['lang']) {
   if (lang === 'ja-JP') return '日本語';
   if (lang === 'ko-KR') return '한국어';
   return 'English';
+}
+
+function badgeLabel(card: ShareCard) {
+  return card.kind === 'weekly' ? '每周学习手记' : (card.rarityLabel || 'NEXIS 纪念卡');
+}
+
+function posterTitle(card: ShareCard) {
+  return card.kind === 'weekly' && card.title.includes('战报') ? '本周陪伴与学习手记' : card.title;
 }
 
 export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onClose: () => void }) {
@@ -69,19 +77,21 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
       <View style={s.scrim}>
         {card && fullscreen ? (
           <View style={s.fullscreenWrap}>
-            <Pressable onPress={() => setFullscreen(false)} style={s.fullscreenBack}>
+            <Pressable onPress={() => setFullscreen(false)}
+              style={({ pressed }) => [s.fullscreenBack, pressed && pressFeedback]}>
               <Text style={s.fullscreenBackText}>返回</Text>
             </Pressable>
-            <LinearGradient colors={['#FAF7F2', '#F2ECE2']} style={s.fullPoster}>
+            <LinearGradient colors={[colors.posterTop, colors.posterBottom]} style={s.fullPoster}>
               <View style={s.fullInnerBorder}>
                 <View style={s.badgeRow}>
-                  <Text style={s.rarity}>{card.rarityLabel || 'NEXIS 纪念卡'}</Text>
+                  <Text style={s.rarity}>{badgeLabel(card)}</Text>
                   <Text style={s.fullBrand}>NEXIS</Text>
                 </View>
                 <View style={s.fullCenter}>
+                  <Text style={s.masthead}>NEXIS · EDITORIAL NOTE</Text>
                   {!!card.lang && <Text style={s.langTag}>{langLabel(card.lang)}</Text>}
                   <Text style={s.subtitle}>{card.subtitle}</Text>
-                  <Text style={s.fullTitle}>{card.title}</Text>
+                  <Text style={s.fullTitle}>{posterTitle(card)}</Text>
                   <View style={s.accentBar} />
                   <Text style={s.fullQuoteEn}>{card.quoteEn}</Text>
                   <Text style={s.fullQuoteZh}>{card.quoteZh}</Text>
@@ -100,13 +110,14 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
           <View style={s.dialog}>
             {card && (
               <>
-                <LinearGradient colors={['#FAF7F2', '#F2ECE2']} style={s.poster}>
+                <LinearGradient colors={[colors.posterTop, colors.posterBottom]} style={s.poster}>
                   <View style={s.badgeRow}>
-                    <Text style={s.rarity}>{card.rarityLabel || 'NEXIS 纪念卡'}</Text>
+                    <Text style={s.rarity}>{badgeLabel(card)}</Text>
                     {!!card.lang && <Text style={s.langTag}>{langLabel(card.lang)}</Text>}
                   </View>
                   <Text style={s.subtitle}>{card.subtitle}</Text>
-                  <Text style={s.title}>{card.title}</Text>
+                  <Text style={s.title}>{posterTitle(card)}</Text>
+                  <View style={s.accentBarSmall} />
                   <Text style={s.quoteEn}>{card.quoteEn}</Text>
                   <Text style={s.quoteZh}>{card.quoteZh}</Text>
                   <View style={s.footerRow}>
@@ -120,18 +131,22 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
                 <Text selectable style={s.raw}>{card.shareText}</Text>
                 {!!notice && <Text style={s.mint}>{notice}</Text>}
                 <View style={s.actions}>
-                  <Pressable onPress={() => setFullscreen(true)} style={s.previewBtn}>
+                  <Pressable onPress={() => setFullscreen(true)}
+                    style={({ pressed }) => [s.previewBtn, pressed && pressFeedback]}>
                     <Text style={s.previewBtnText}>3:4 全屏海报</Text>
                   </Pressable>
                   {Platform.OS === 'web' && (
-                    <Pressable disabled={saving} onPress={doDownload} style={s.posterBtn}>
+                    <Pressable disabled={saving} onPress={doDownload}
+                      style={({ pressed }) => [s.posterBtn, pressed && !saving && s.posterBtnPressed, saving && s.dim]}>
                       <Text style={s.posterBtnText}>{saving ? '导出中…' : '保存 / 分享海报 PNG'}</Text>
                     </Pressable>
                   )}
-                  <Pressable onPress={doShare} style={s.primary}>
+                  <Pressable onPress={doShare}
+                    style={({ pressed }) => [s.primary, pressed && pressFeedback]}>
                     <Text style={s.primaryText}>复制 / 分享</Text>
                   </Pressable>
-                  <Pressable onPress={closeModal} style={s.secondary}>
+                  <Pressable onPress={closeModal}
+                    style={({ pressed }) => [s.secondary, pressed && pressFeedback]}>
                     <Text style={s.secondaryText}>完成</Text>
                   </Pressable>
                 </View>
@@ -148,40 +163,44 @@ const s = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', padding: 20 },
   dialog: { maxWidth: 460, width: '100%', alignSelf: 'center', backgroundColor: colors.surface, borderRadius: radius.xl, padding: 18, gap: 12, borderWidth: 1, borderColor: colors.border, ...shadows.glow },
   poster: { borderRadius: radius.lg, padding: 20, gap: 10, borderWidth: 1, borderColor: colors.borderStrong },
-  fullscreenWrap: { width: '100%', maxWidth: 420, alignSelf: 'center', position: 'relative' },
-  fullscreenBack: { position: 'absolute', top: 14, right: 14, zIndex: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 6 },
+  fullscreenWrap: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: 10 },
+  fullscreenBack: { alignSelf: 'flex-end', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
   fullscreenBackText: { color: colors.ink, fontSize: 12, fontWeight: '600' },
-  fullPoster: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius.xl, padding: 14, borderWidth: 1.5, borderColor: colors.borderStrong },
+  fullPoster: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius.xl, padding: 14, borderWidth: 1, borderColor: colors.borderStrong },
   fullInnerBorder: { flex: 1, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 20, justifyContent: 'space-between' },
-  fullBrand: { color: colors.inkSecondary, fontSize: 12, fontWeight: '600', letterSpacing: 1.5 },
+  fullBrand: { fontFamily: fonts.serif, color: colors.inkSecondary, fontSize: 13, fontWeight: '600', letterSpacing: 2 },
+  masthead: { color: colors.inkMuted, fontSize: 10, fontWeight: '600', letterSpacing: 1.6 },
   fullCenter: { gap: 10 },
-  fullTitle: { color: colors.ink, fontSize: 27, fontWeight: '700', lineHeight: 35 },
-  accentBar: { width: 44, height: 3, borderRadius: 2, backgroundColor: colors.accent },
-  fullQuoteEn: { color: colors.ink, fontSize: 17, lineHeight: 25, fontStyle: 'italic' },
+  fullTitle: { fontFamily: fonts.serif, color: colors.ink, fontSize: 27, fontWeight: '600', lineHeight: 35, letterSpacing: 0.3 },
+  accentBar: { width: 44, height: 2, borderRadius: 1, backgroundColor: colors.accent },
+  accentBarSmall: { width: 32, height: 2, borderRadius: 1, backgroundColor: colors.accent },
+  fullQuoteEn: { fontFamily: fonts.serif, color: colors.ink, fontSize: 17, lineHeight: 26, fontStyle: 'italic' },
   fullQuoteZh: { color: colors.inkSecondary, fontSize: 14, lineHeight: 22 },
   fullFooter: { gap: 12 },
-  fullInviteBox: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, padding: 12, gap: 4 },
-  fullInviteCode: { color: colors.primary, fontSize: 16, fontWeight: '700', letterSpacing: 1 },
+  fullInviteBox: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, gap: 4 },
+  fullInviteCode: { fontFamily: fonts.serif, color: colors.primary, fontSize: 17, fontWeight: '600', letterSpacing: 1.5 },
   fullInviteHint: { color: colors.inkSecondary, fontSize: 11 },
   badgeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  rarity: { color: colors.primaryText, fontSize: 11, fontWeight: '600', backgroundColor: colors.surfaceAccent, borderWidth: 1, borderColor: colors.primary, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.sm },
-  langTag: { color: colors.inkSecondary, fontSize: 11, fontWeight: '600' },
+  rarity: { color: colors.primaryText, fontSize: 11, fontWeight: '600', backgroundColor: colors.surfaceAccent, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden' },
+  langTag: { color: colors.inkSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 0.5 },
   subtitle: { color: colors.accentText, fontSize: 12, fontWeight: '600', letterSpacing: 0.4 },
-  title: { color: colors.ink, fontSize: 21, fontWeight: '700', lineHeight: 28 },
-  quoteEn: { color: colors.ink, fontSize: 15, lineHeight: 22, fontStyle: 'italic' },
+  title: { fontFamily: fonts.serif, color: colors.ink, fontSize: 22, fontWeight: '600', lineHeight: 29, letterSpacing: 0.2 },
+  quoteEn: { fontFamily: fonts.serif, color: colors.ink, fontSize: 15, lineHeight: 23, fontStyle: 'italic' },
   quoteZh: { color: colors.inkSecondary, fontSize: 14, lineHeight: 21 },
   footerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderColor: colors.border },
-  brand: { color: colors.inkSecondary, fontSize: 12, fontWeight: '500' },
-  code: { color: colors.primary, fontSize: 12, fontWeight: '700' },
-  raw: { color: colors.inkSecondary, fontSize: 12, lineHeight: 18, backgroundColor: colors.surfaceMuted, padding: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
+  brand: { fontFamily: fonts.serif, color: colors.inkSecondary, fontSize: 12, fontWeight: '500', letterSpacing: 0.5 },
+  code: { color: colors.primary, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  raw: { color: colors.inkSecondary, fontSize: 12, lineHeight: 18, backgroundColor: colors.surfaceMuted, padding: 10, borderRadius: radius.md },
   mint: { color: colors.primaryText, fontSize: 13, textAlign: 'center', fontWeight: '500' },
   actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   previewBtn: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, alignItems: 'center' },
   previewBtnText: { color: colors.ink, fontWeight: '600', fontSize: 13 },
   posterBtn: { flex: 1, minWidth: 130, backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 11, alignItems: 'center' },
+  posterBtnPressed: { backgroundColor: colors.primaryPressed },
   posterBtnText: { color: colors.inkInverse, fontWeight: '600', fontSize: 13 },
-  primary: { flex: 1, minWidth: 100, backgroundColor: colors.surfaceAccent, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md, paddingVertical: 11, alignItems: 'center' },
+  primary: { flex: 1, minWidth: 100, backgroundColor: colors.surfaceAccent, borderRadius: radius.md, paddingVertical: 11, alignItems: 'center' },
   primaryText: { color: colors.primaryText, fontWeight: '600', fontSize: 13 },
   secondary: { backgroundColor: colors.surfaceMuted, borderRadius: radius.md, paddingHorizontal: 16, paddingVertical: 11, alignItems: 'center' },
   secondaryText: { color: colors.inkSecondary, fontWeight: '600', fontSize: 13 },
+  dim: { opacity: 0.5 },
 });

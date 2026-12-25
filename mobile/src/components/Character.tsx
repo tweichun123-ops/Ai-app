@@ -6,6 +6,7 @@ import Svg, { Circle, ClipPath, Defs, Ellipse, G, Image, LinearGradient, Path, R
 import { AvatarTemplate, CustomizationProfile } from '../types/customization';
 import type { Mood } from '../types/chat';
 import type { Mouth } from '../services/articulation';
+import { colors } from '../theme/theme';
 import { Portrait } from './Portrait';
 
 function source(id: number) {
@@ -187,5 +188,5 @@ export function Character({ profile, outfit, mood, mouth = 'rest', listening, st
   </View>;
 }
 const styles = StyleSheet.create({
-  crop: { width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#EAE3DA' },
+  crop: { width: '100%', height: '100%', overflow: 'hidden', backgroundColor: colors.portraitBg },
 });

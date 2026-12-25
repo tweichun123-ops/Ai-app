@@ -16,7 +16,7 @@ import { Character } from '../components/Character';
 import { Portrait } from '../components/Portrait';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
-import { colors, radius } from '../theme/theme';
+import { colors, fonts, pressFeedback, radius, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { AvatarTemplate, CustomizationProfile, defaultProfile, LanguageOption, VoiceType } from '../types/customization';
 
@@ -102,15 +102,24 @@ export function CustomizationWizardScreen({ navigation }: Props) {
     <SafeAreaView style={styles.container}>
       <View style={styles.inner}>
         <View style={styles.headerRow}>
-          <Pressable disabled={busy} onPress={onBack}><Text style={styles.back}>{step || saved ? '← 返回' : '退出登录'}</Text></Pressable>
+          <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback} onPress={onBack}>
+            <Text style={styles.back}>{step || saved ? '← 返回' : '退出登录'}</Text>
+          </Pressable>
           <Text style={styles.header}>定制搭档</Text>
-          <Text style={styles.progress}>{step + 1}/5</Text>
+          <Text style={styles.progress}>{step + 1} / 5</Text>
+        </View>
+
+        <View style={styles.progressTrack}>
+          {stepTitles.map((title, idx) => (
+            <View key={title} style={[styles.progressSeg, idx <= step && styles.progressSegActive]} />
+          ))}
         </View>
 
         {!saved && (
           <View style={[styles.quickBar, quickHighlight && styles.quickBarHighlight]}>
             <Text style={styles.quickText}>想先直接开始？可跳过设置，之后随时调整。</Text>
-            <Pressable disabled={busy} onPress={skipAndStart} style={styles.quickBtn}>
+            <Pressable disabled={busy} onPress={skipAndStart}
+              style={({ pressed }) => [styles.quickBtn, pressed && !busy && pressFeedback]}>
               <Text style={styles.quickBtnText}>跳过定制 · 直接开始</Text>
             </Pressable>
           </View>
@@ -202,7 +211,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
             )}
 
             {step === 4 && (
-              <Card glow>
+              <Card tone="accent">
                 <Text style={styles.label}>确认搭档设置</Text>
                 <Text style={styles.desc}>搭档已准备就绪，保存后即可开始对话，随时可在衣橱与设置中调整。</Text>
               </Card>
@@ -235,7 +244,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
 
 function ChoicePill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={[styles.pill, active && styles.pillActive]}>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.pill, active && styles.pillActive, pressed && pressFeedback]}>
       <Text style={[styles.pillText, active && styles.pillTextActive]}>{label}</Text>
     </Pressable>
   );
@@ -246,9 +255,13 @@ function MetricRow({ label, value, onMinus, onPlus }: { label: string; value: nu
     <View style={styles.metricRow}>
       <Text style={styles.metricLabel}>{label}</Text>
       <View style={styles.metricControls}>
-        <Pressable onPress={onMinus} style={styles.metricBtn}><Text style={styles.metricBtnText}>-</Text></Pressable>
+        <Pressable onPress={onMinus} style={({ pressed }) => [styles.metricBtn, pressed && pressFeedback]}>
+          <Text style={styles.metricBtnText}>-</Text>
+        </Pressable>
         <Text style={styles.metricValue}>{value}</Text>
-        <Pressable onPress={onPlus} style={styles.metricBtn}><Text style={styles.metricBtnText}>+</Text></Pressable>
+        <Pressable onPress={onPlus} style={({ pressed }) => [styles.metricBtn, pressed && pressFeedback]}>
+          <Text style={styles.metricBtnText}>+</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -259,8 +272,11 @@ const styles = StyleSheet.create({
   inner: { flex: 1, paddingTop: 20, width: '100%', maxWidth: 840, alignSelf: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10 },
   back: { color: colors.primaryText, fontSize: 14, fontWeight: '500' },
-  header: { color: colors.ink, fontSize: 18, fontWeight: '600' },
-  progress: { color: colors.inkMuted, fontSize: 13, fontWeight: '600' },
+  header: { fontFamily: fonts.serif, color: colors.ink, fontSize: 19, fontWeight: '600' },
+  progress: { color: colors.inkMuted, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  progressTrack: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, marginBottom: 14 },
+  progressSeg: { flex: 1, height: 2.5, borderRadius: 2, backgroundColor: colors.border },
+  progressSegActive: { backgroundColor: colors.primary },
   quickBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -277,7 +293,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   quickBarHighlight: {
-    borderColor: colors.primary,
+    borderColor: 'transparent',
     backgroundColor: colors.surfaceAccent,
   },
   quickText: { color: colors.inkSecondary, fontSize: 12, flex: 1, minWidth: 160 },
@@ -287,25 +303,25 @@ const styles = StyleSheet.create({
   stacked: { flexDirection: 'column' },
   left: { flex: 1 },
   right: { flex: 1 },
-  stepTitle: { color: colors.ink, fontSize: 18, fontWeight: '600', marginBottom: 2 },
+  stepTitle: { ...typography.h1, marginBottom: 2 },
   label: { color: colors.ink, fontSize: 15, fontWeight: '600', marginBottom: 8 },
   subLabel: { color: colors.inkSecondary, fontSize: 13, fontWeight: '600', marginTop: 8, marginBottom: 2 },
-  hint: { color: colors.inkMuted, fontSize: 12, lineHeight: 17, marginBottom: 6 },
-  desc: { color: colors.inkSecondary, fontSize: 14, lineHeight: 21 },
+  hint: { ...typography.caption, marginBottom: 6 },
+  desc: { ...typography.bodyMuted, fontSize: 14, lineHeight: 21 },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill: { borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 8 },
-  pillActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  pill: { borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, paddingHorizontal: 13, paddingVertical: 8 },
+  pillActive: { backgroundColor: colors.primarySoft },
   pillText: { color: colors.inkSecondary, fontSize: 13 },
   pillTextActive: { color: colors.primaryText, fontWeight: '600' },
-  input: { height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.borderStrong, color: colors.ink, paddingHorizontal: 12 },
+  input: { height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderStrong, color: colors.ink, paddingHorizontal: 12 },
   metricRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
   metricLabel: { color: colors.ink, fontSize: 14 },
   metricControls: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  metricBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
+  metricBtn: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted },
   metricBtnText: { color: colors.ink, fontWeight: '600' },
-  metricValue: { color: colors.primaryText, fontWeight: '600', minWidth: 30, textAlign: 'center' },
+  metricValue: { color: colors.primaryText, fontWeight: '600', minWidth: 30, textAlign: 'center', fontVariant: ['tabular-nums'] },
   previewTitle: { color: colors.ink, fontWeight: '600', marginBottom: 8 },
   previewImage: { width: '100%', aspectRatio: 240 / 312, overflow: 'hidden', borderRadius: radius.md, marginBottom: 10, backgroundColor: colors.portraitBg },
-  previewName: { color: colors.ink, fontSize: 15, fontWeight: '600', marginBottom: 6 },
+  previewName: { fontFamily: fonts.serif, color: colors.ink, fontSize: 17, fontWeight: '600', marginBottom: 6 },
   previewMeta: { color: colors.inkSecondary, fontSize: 12, marginBottom: 4 },
 });

@@ -1,27 +1,39 @@
+import { Platform, TextStyle } from 'react-native';
+
 export const colors = {
   bg: '#F8F6F2',
   background: '#F8F6F2',
   surface: '#FFFFFF',
   cardBg: '#FFFFFF',
+  surfaceSubtle: '#FBF9F6',
   surfaceMuted: '#F1ECE4',
-  surfaceAccent: '#EDF2EF',
-  surfaceWarm: '#F7EFEA',
-  scrim: 'rgba(28, 25, 23, 0.42)',
+  surfaceAccent: '#EBF1ED',
+  surfaceWarm: '#F6EEE9',
+  posterTop: '#FAF7F2',
+  posterBottom: '#F1EAE0',
+  scrim: 'rgba(28, 25, 23, 0.44)',
+  scrimSoft: 'rgba(248, 246, 242, 0.14)',
+  darkSurface: '#26221F',
+  darkAccentBorder: '#C8B598',
+  darkText: '#F8F4EE',
   ink: '#1F1C1A',
   textPrimary: '#1F1C1A',
   inkSecondary: '#5A534C',
   textSecondary: '#5A534C',
-  inkMuted: '#8C837A',
+  inkMuted: '#8B8279',
   inkInverse: '#FFFFFF',
+  inkInverseMuted: 'rgba(255, 255, 255, 0.78)',
   primary: '#2F5246',
+  primaryPressed: '#254238',
   primarySoft: '#E6EFEA',
-  primaryText: '#24453A',
+  primaryText: '#234237',
   accent: '#A66357',
-  accentSoft: '#F6ECE9',
-  accentText: '#7E453B',
+  accentSoft: '#F5EAE6',
+  accentText: '#7D453B',
   danger: '#B64A4A',
-  border: '#E7E1D8',
-  borderStrong: '#D4CBBF',
+  dangerSoft: '#F8ECEC',
+  border: '#EAE4DC',
+  borderStrong: '#D6CEC2',
   portraitBg: '#EAE3DA',
   primaryGradient: ['#2F5246', '#2F5246'] as [string, string],
   secondaryGradient: ['#FFFFFF', '#FFFFFF'] as [string, string],
@@ -46,17 +58,112 @@ export const radius = {
   pill: 999,
 };
 
+const serifFont = Platform.select({
+  web: "Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif",
+  ios: 'Georgia',
+  android: 'serif',
+  default: 'serif',
+});
+
+const sansFont = Platform.select({
+  web: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
+  default: undefined,
+});
+
 export const fonts: {
+  serif?: string;
+  sans?: string;
   regular?: string;
   medium?: string;
   bold?: string;
   script?: string;
 } = {
-  regular: undefined,
-  medium: undefined,
-  bold: undefined,
-  script: undefined,
+  serif: serifFont,
+  sans: sansFont,
+  regular: sansFont,
+  medium: sansFont,
+  bold: sansFont,
+  script: serifFont,
 };
+
+export const typography: Record<
+  'brand' | 'display' | 'h1' | 'h2' | 'h3' | 'quote' | 'body' | 'bodyMuted' | 'caption' | 'overline',
+  TextStyle
+> = {
+  brand: {
+    fontFamily: serifFont,
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    color: colors.ink,
+  },
+  display: {
+    fontFamily: serifFont,
+    fontSize: 24,
+    lineHeight: 32,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+    color: colors.ink,
+  },
+  h1: {
+    fontFamily: serifFont,
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+    color: colors.ink,
+  },
+  h2: {
+    fontFamily: sansFont,
+    fontSize: 16,
+    lineHeight: 23,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+  h3: {
+    fontFamily: sansFont,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+  quote: {
+    fontFamily: serifFont,
+    fontSize: 15,
+    lineHeight: 24,
+    fontStyle: 'italic',
+    color: colors.ink,
+  },
+  body: {
+    fontFamily: sansFont,
+    fontSize: 14,
+    lineHeight: 22,
+    color: colors.ink,
+  },
+  bodyMuted: {
+    fontFamily: sansFont,
+    fontSize: 13,
+    lineHeight: 20,
+    color: colors.inkSecondary,
+  },
+  caption: {
+    fontFamily: sansFont,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.inkMuted,
+  },
+  overline: {
+    fontFamily: sansFont,
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: '600',
+    letterSpacing: 1,
+    color: colors.accentText,
+  },
+};
+
+export const pressFeedback = { opacity: 0.78 };
 
 export const spacing = {
   xs: 4,

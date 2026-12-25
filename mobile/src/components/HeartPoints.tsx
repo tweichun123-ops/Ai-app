@@ -17,8 +17,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -33,5 +31,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontWeight: '600',
     fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
 });

@@ -7,7 +7,7 @@ import { GradientButton } from '../components/GradientButton';
 import { HeartPoints } from '../components/HeartPoints';
 import { errorText } from '../services/api';
 import { useAccount } from '../services/session';
-import { colors, radius } from '../theme/theme';
+import { colors, fonts, pressFeedback, radius, typography } from '../theme/theme';
 import { VipPlan, VipPlansPayload } from '../types/chat';
 import { RootStackParamList } from '../types/navigation';
 
@@ -77,7 +77,7 @@ export function SubscriptionScreen({ navigation }: Props) {
   return (
     <ScrollView style={s.root} contentContainerStyle={s.page}>
       <View style={s.bar}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={8}>
+        <Pressable onPress={() => navigation.goBack()} hitSlop={8} style={({ pressed }) => pressed && pressFeedback}>
           <Text style={s.link}>← 返回</Text>
         </Pressable>
         <HeartPoints value={payload?.hearts ?? 0} />
@@ -100,7 +100,7 @@ export function SubscriptionScreen({ navigation }: Props) {
         <View style={s.trialCard}>
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={s.trialTitle}>畅享会员 · 7 天免费体验</Text>
-            <Text style={s.note}>免费体验全部衣橱穿搭、无限通话与多语种自由切换。</Text>
+            <Text style={s.note}>免费体验全衣橱穿搭、无限通话与三语自由切换。</Text>
           </View>
           <GradientButton disabled={busy} title={busy ? '处理中…' : '免费体验 7 天'} onPress={() => submit('trial')} />
         </View>
@@ -110,7 +110,8 @@ export function SubscriptionScreen({ navigation }: Props) {
         const active = selectedPlan === plan.planCode;
         const showYearly = plan.planCode === 'deep_guard' && !!plan.priceYearly;
         return (
-          <Pressable key={plan.planCode} onPress={() => choosePlan(plan)}>
+          <Pressable key={plan.planCode} onPress={() => choosePlan(plan)}
+            style={({ pressed }) => pressed && pressFeedback}>
             <Card glow={active}>
               <View style={s.planTop}>
                 <Text style={s.planName}>{plan.name}</Text>
@@ -131,11 +132,11 @@ export function SubscriptionScreen({ navigation }: Props) {
               {showYearly && (
                 <View style={s.cycleRow}>
                   <Pressable onPress={() => { setSelectedPlan('deep_guard'); setCycle('monthly'); }}
-                    style={[s.cyclePill, active && cycle === 'monthly' && s.cycleActive]}>
+                    style={({ pressed }) => [s.cyclePill, active && cycle === 'monthly' && s.cycleActive, pressed && pressFeedback]}>
                     <Text style={[s.cycleText, active && cycle === 'monthly' && s.cycleTextActive]}>按月 ¥129</Text>
                   </Pressable>
                   <Pressable onPress={() => { setSelectedPlan('deep_guard'); setCycle('yearly'); }}
-                    style={[s.cyclePill, active && cycle === 'yearly' && s.cycleActive]}>
+                    style={({ pressed }) => [s.cyclePill, active && cycle === 'yearly' && s.cycleActive, pressed && pressFeedback]}>
                     <Text style={[s.cycleText, active && cycle === 'yearly' && s.cycleTextActive]}>按年 ¥1499</Text>
                   </Pressable>
                 </View>
@@ -157,6 +158,7 @@ export function SubscriptionScreen({ navigation }: Props) {
       {!!error && <Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text>}
 
       <GradientButton
+        variant={selectedPlan === 'eternal_vow' ? 'premium' : 'primary'}
         disabled={busy || !payload}
         title={busy ? '请稍候…' : (payload?.cta || '确认开通会员')}
         onPress={() => submit(selectedPlan === 'eternal_vow' ? 'lifetime' : cycle)}
@@ -170,31 +172,31 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   page: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingTop: 44, paddingBottom: 42, paddingHorizontal: 18, gap: 14 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  link: { color: colors.primaryText, fontSize: 15, fontWeight: '500', paddingVertical: 6 },
-  kicker: { color: colors.accentText, fontSize: 11, fontWeight: '600', letterSpacing: 1.2 },
-  title: { color: colors.ink, fontSize: 24, fontWeight: '700', lineHeight: 32 },
-  note: { color: colors.inkSecondary, fontSize: 13, lineHeight: 20 },
-  statusBanner: { padding: 14, borderRadius: radius.lg, backgroundColor: colors.surfaceAccent, borderWidth: 1, borderColor: colors.primary, gap: 4 },
+  link: { color: colors.primaryText, fontSize: 14, fontWeight: '500', paddingVertical: 6 },
+  kicker: { ...typography.overline },
+  title: { ...typography.display },
+  note: { ...typography.bodyMuted },
+  statusBanner: { padding: 14, borderRadius: radius.lg, backgroundColor: colors.surfaceAccent, gap: 4 },
   statusTitle: { color: colors.primaryText, fontWeight: '600', fontSize: 15 },
   statusNote: { color: colors.inkSecondary, fontSize: 13 },
-  trialCard: { padding: 16, borderRadius: radius.lg, backgroundColor: colors.surfaceWarm, borderWidth: 1, borderColor: colors.borderStrong, gap: 12 },
-  trialTitle: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  trialCard: { padding: 16, borderRadius: radius.lg, backgroundColor: colors.surfaceWarm, gap: 12 },
+  trialTitle: { fontFamily: fonts.serif, color: colors.ink, fontSize: 17, fontWeight: '600' },
   planTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  planName: { color: colors.ink, fontSize: 17, fontWeight: '600' },
-  badge: { color: colors.primaryText, backgroundColor: colors.surfaceAccent, borderWidth: 1, borderColor: colors.primary, fontSize: 11, fontWeight: '600', paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill },
+  planName: { fontFamily: fonts.serif, color: colors.ink, fontSize: 18, fontWeight: '600' },
+  badge: { color: colors.primaryText, backgroundColor: colors.surfaceAccent, fontSize: 11, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, overflow: 'hidden' },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 6 },
-  price: { color: colors.ink, fontSize: 26, fontWeight: '700' },
+  price: { fontFamily: fonts.serif, color: colors.ink, fontSize: 28, fontWeight: '600', fontVariant: ['tabular-nums'] },
   period: { color: colors.inkMuted, fontSize: 13 },
   anchor: { color: colors.accentText, fontSize: 12, fontWeight: '600', marginTop: 4 },
   cycleRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  cyclePill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
-  cycleActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  cycleText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '500' },
+  cyclePill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
+  cycleActive: { backgroundColor: colors.primarySoft },
+  cycleText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] },
   cycleTextActive: { color: colors.primaryText, fontWeight: '600' },
   features: { marginTop: 10, gap: 5 },
   feature: { color: colors.inkSecondary, fontSize: 13, lineHeight: 19 },
   featureHighlight: { color: colors.primaryText, fontSize: 13, fontWeight: '600', lineHeight: 19 },
   success: { color: colors.primaryText, fontSize: 14, textAlign: 'center', fontWeight: '500' },
   error: { color: colors.danger, fontSize: 14, textAlign: 'center' },
-  footer: { color: colors.inkMuted, textAlign: 'center', fontSize: 12, marginTop: 4 },
+  footer: { ...typography.caption, textAlign: 'center', marginTop: 4 },
 });

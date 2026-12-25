@@ -916,7 +916,7 @@ class JsonHandler(BaseHTTPRequestHandler):
             result = economy.claim_daily_quest_chest(user.user_id, state, persona, chat.today(state.get("tzOffset", 480)))
         except ValueError as error:
             return self._send(400, {"message": str(error)})
-        self._send(200, {"message": f"宝箱已开启：+{result['reward']} 心动值", "data": result})
+        self._send(200, {"message": f"每日完成奖励已领取：+{result['reward']} 心动值", "data": result})
 
     def handle_streak_freeze_buy(self, path: str):
         user, _session = self._require_user_auth(path)
@@ -1224,7 +1224,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         if not item.get("isFree") and item_code not in owned:
             hearts = economy.wallet_summary(user.user_id)["hearts"]
             return self._send(402, {
-                "message": "请先使用心动值或开通 VIP 解锁该穿搭",
+                "message": "请先使用心动值或开通会员解锁该穿搭",
                 "data": {"itemCode": item_code, "heartCost": item["heartCost"], "hearts": hearts},
             })
 

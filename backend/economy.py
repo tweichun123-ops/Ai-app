@@ -516,7 +516,7 @@ def claim_checkin(user_id: str, day: str) -> dict:
     if status["claimedToday"]:
         raise ValueError("今天已经签到过啦")
     if status["completed"]:
-        raise ValueError("七日心动签到已全部领完")
+        raise ValueError("七日签到已全部领完")
     stamp_index = status["claimedCount"] + 1
     _, kind, amount, label = CHECKIN_REWARDS[stamp_index - 1]
     with storage.database() as db:
@@ -540,8 +540,8 @@ def daily_quests_status(user_id: str, state: dict | None, persona, day: str) -> 
     practice_done = any(item.get("last") == day for item in chat_state.get("practice", {}).values())
     chat_done = chat_state.get("day") == day and len(chat_state.get("seen", [])) >= 2
     quests = [
-        {"key": "accompany", "title": "完成今日陪伴抉择（+20 ♥）", "done": accompany_done},
-        {"key": "practice", "title": "练习或复习 1 句三语表达（+15 ♥）", "done": practice_done},
+        {"key": "accompany", "title": "完成今日陪伴选择（+20 心动值）", "done": accompany_done},
+        {"key": "practice", "title": "练习或复习 1 句外语表达（+15 心动值）", "done": practice_done},
         {"key": "chat", "title": "与搭档有效对话 2 轮", "done": chat_done},
     ]
     completed_count = sum(1 for q in quests if q["done"])
@@ -564,7 +564,7 @@ def daily_quests_status(user_id: str, state: dict | None, persona, day: str) -> 
 def claim_daily_quest_chest(user_id: str, state: dict | None, persona, day: str) -> dict:
     status = daily_quests_status(user_id, state, persona, day)
     if status["chestClaimed"]:
-        raise ValueError("今日宝箱已领取")
+        raise ValueError("今日完成奖励已领取")
     if not status["canClaimChest"]:
         raise ValueError("请先完成全部 3 个每日小目标")
     _, balance = award(user_id, DAILY_QUEST_CHEST_REWARD, "daily_quest_chest", day)

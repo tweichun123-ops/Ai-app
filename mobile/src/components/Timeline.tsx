@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Moment } from '../types/chat';
-import { colors, radius } from '../theme/theme';
+import { colors, pressFeedback, radius, typography } from '../theme/theme';
 
 const titles = {
   hero: '他的成长 · 私人手记',
@@ -26,7 +26,8 @@ export function Timeline({ events, remove, disabled }: {
       <View style={s.tabs}>
         {['全部', '收藏', '记忆', '通话', '里程碑'].map(item => (
           <Pressable key={item} onPress={() => { setFilter(item); setDeleting(''); }}
-            accessibilityState={{ selected: item === filter }} style={[s.tab, item === filter && s.chosen]}>
+            accessibilityState={{ selected: item === filter }}
+            style={({ pressed }) => [s.tab, item === filter && s.chosen, pressed && pressFeedback]}>
             <Text style={[s.tabText, item === filter && s.tabTextChosen]}>{item}</Text>
           </Pressable>
         ))}
@@ -43,7 +44,7 @@ export function Timeline({ events, remove, disabled }: {
             {!!item.text && <Text selectable style={s.text}>{item.text}</Text>}
             {item.kind === 'pin' && <>
               <Text selectable style={s.reply}>{item.reply}</Text>
-              <Pressable disabled={disabled} onPress={() => {
+              <Pressable disabled={disabled} style={({ pressed }) => pressed && !disabled && pressFeedback} onPress={() => {
                 if (deleting === item.id) remove(item.id);
                 else setDeleting(item.id);
               }}><Text style={s.action}>{deleting === item.id ? '确认移除收藏' : '移除收藏'}</Text></Pressable>
@@ -57,16 +58,16 @@ export function Timeline({ events, remove, disabled }: {
 
 const s = StyleSheet.create({
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 18 },
-  tab: { paddingVertical: 7, paddingHorizontal: 11, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
-  chosen: { backgroundColor: colors.primary, borderColor: colors.primary },
+  tab: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
+  chosen: { backgroundColor: colors.primary },
   tabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500' },
   tabTextChosen: { color: colors.inkInverse, fontWeight: '600' },
-  line: { borderLeftWidth: 1, borderColor: colors.borderStrong, paddingLeft: 15, marginLeft: 6, paddingBottom: 14 },
+  line: { borderLeftWidth: 1, borderColor: colors.border, paddingLeft: 15, marginLeft: 6, paddingBottom: 14 },
   dot: { backgroundColor: colors.accent, position: 'absolute', left: -4.5, top: 5, width: 8, height: 8, borderRadius: 4 },
   box: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 14, gap: 7, marginTop: 8 },
-  muted: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
-  text: { color: colors.ink, fontSize: 14, lineHeight: 21 },
-  label: { color: colors.accentText, fontSize: 13, fontWeight: '600' },
+  muted: { ...typography.caption },
+  text: { ...typography.body },
+  label: { ...typography.overline, letterSpacing: 0.4, fontSize: 12 },
   action: { color: colors.primaryText, fontSize: 13, fontWeight: '600', paddingVertical: 2 },
-  reply: { color: colors.inkSecondary, fontSize: 14, lineHeight: 21, paddingLeft: 10, borderLeftWidth: 2, borderColor: colors.borderStrong },
+  reply: { ...typography.bodyMuted, fontSize: 14, lineHeight: 21, paddingLeft: 10, borderLeftWidth: 2, borderColor: colors.borderStrong },
 });

@@ -9,13 +9,13 @@ import { articulation, Mouth } from '../services/articulation';
 import { useAccount } from '../services/session';
 import { DateList, GrowthHeader, HisStory, Section, Story, StudyPanel } from '../components/GrowthPanels';
 import { ShareCardModal } from '../components/ShareCardModal';
-import { colors, radius, shadows } from '../theme/theme';
+import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Growth, ShareCard, StoryAction, SceneKey, Trip } from '../types/chat';
 import { LanguageOption } from '../types/customization';
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Journey'>;
-const cardTones = ['#FFFFFF', '#F5F2EC', '#EEF3F0'];
+const cardTones = [colors.surface, colors.surfaceSubtle, colors.surfaceAccent];
 const langLabels: Record<LanguageOption, string> = { 'en-US': '英语', 'ja-JP': '日语', 'ko-KR': '韩语' };
 
 function localDay() {
@@ -202,7 +202,8 @@ export function JourneyScreen({ navigation, route }: Props) {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[s.frame, { paddingTop: Math.max(18, insets.top), paddingBottom: insets.bottom + 12 }]}>
         <View style={s.row}>
-          <Pressable hitSlop={8} disabled={busy && !!growth} onPress={() => trip || date ? move(-1) : navigation.goBack()}>
+          <Pressable hitSlop={8} disabled={busy && !!growth} style={({ pressed }) => pressed && pressFeedback}
+            onPress={() => trip || date ? move(-1) : navigation.goBack()}>
             <Text style={s.link}>{date ? '← 专属约会' : trip ? (section === '外语进度' ? '← 外语进度' : '← 全部旅程') : '← 聊天'}</Text>
           </Pressable>
           <Text style={s.mini}>{total ? `${langLabels[studyLang]}已通过 ${done} / ${total} 句` : '双人旅程'}</Text>
@@ -217,7 +218,9 @@ export function JourneyScreen({ navigation, route }: Props) {
                 <Character profile={profile!} outfit={outfit} mouth={mouth} mood="happy" />
               </View>
             </Story>
-            {!!date.card && <Pressable style={s.next} onPress={() => move(-1)}><Text style={s.nextText}>查看约会地图</Text></Pressable>}
+            {!!date.card && <Pressable style={({ pressed }) => [s.next, pressed && s.nextPressed]} onPress={() => move(-1)}>
+              <Text style={s.nextText}>查看约会地图</Text>
+            </Pressable>}
           </> : !trip ? <>
             {growth && <GrowthHeader growth={growth} section={section} change={change} />}
             {showLangSwitcher && (
@@ -227,7 +230,7 @@ export function JourneyScreen({ navigation, route }: Props) {
                   const active = studyLang === lang;
                   return (
                     <Pressable key={lang} onPress={() => switchLanguage(lang)}
-                      style={[s.langTab, active && s.langTabActive]}>
+                      style={({ pressed }) => [s.langTab, active && s.langTabActive, pressed && pressFeedback]}>
                       <Text style={[s.langTabText, active && s.langTabTextActive]}>
                         {langLabels[lang]}{stat ? ` ${stat.practiced}/${stat.total}` : ''}
                       </Text>
@@ -254,7 +257,8 @@ export function JourneyScreen({ navigation, route }: Props) {
                 {studyLang !== 'en-US' ? '，支持原生文字或罗马音输入。' : '。'}
               </Text>
               {trips.map((item, i) => (
-                <Pressable key={item.key} onPress={() => move(i, item.completed)}>
+                <Pressable key={item.key} onPress={() => move(i, item.completed)}
+                  style={({ pressed }) => pressed && pressFeedback}>
                   <View style={[s.card, { backgroundColor: cardTones[i % cardTones.length] }]}>
                     <View style={s.row}>
                       <Text style={s.kicker}>0{i + 1} / {item.card ? '已收藏纪念卡' : item.completed + ' / ' + item.lines.length}</Text>
@@ -281,16 +285,24 @@ export function JourneyScreen({ navigation, route }: Props) {
               {!!step && <Text style={s.success}>已练 {step} 句 · {trip.skill}</Text>}
               <View style={s.prompt}>
                 <Text style={s.english}>{line.question}</Text>
-                <Pressable onPress={() => speak(line.question)}><Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档说'}</Text></Pressable>
+                <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => speak(line.question)}>
+                  <Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档说'}</Text>
+                </Pressable>
               </View>
               <Text style={s.heading}>{line.task}</Text>
               <TextInput value={answer} style={s.input} onChangeText={value => { setAnswer(value); setFeedback(''); }} maxLength={240}
                 placeholder={`写下或说出你的${langLabels[activeLang]}回答…`} placeholderTextColor={colors.inkMuted} editable={!busy && audio !== 'mic'}
                 onSubmitEditing={submit} />
               <View style={s.row}>
-                <Pressable disabled={busy} onPress={record}><Text style={s.link}>{audio === 'mic' ? '停止收音' : `用${langLabels[activeLang]}说`}</Text></Pressable>
-                <Pressable onPress={() => setHint(!hint)}><Text style={s.link}>{hint ? '收起提示' : '给我提示'}</Text></Pressable>
-                <Pressable disabled={busy || !answer.trim() || audio === 'mic'} style={[s.next, (!answer.trim() || busy) && s.dim]} onPress={submit}>
+                <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback} onPress={record}>
+                  <Text style={s.link}>{audio === 'mic' ? '停止收音' : `用${langLabels[activeLang]}说`}</Text>
+                </Pressable>
+                <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => setHint(!hint)}>
+                  <Text style={s.link}>{hint ? '收起提示' : '给我提示'}</Text>
+                </Pressable>
+                <Pressable disabled={busy || !answer.trim() || audio === 'mic'}
+                  style={({ pressed }) => [s.next, (!answer.trim() || busy) && s.dim, pressed && !busy && !!answer.trim() && s.nextPressed]}
+                  onPress={submit}>
                   <Text style={s.nextText}>{busy ? '…' : '回应'}</Text>
                 </Pressable>
               </View>
@@ -298,7 +310,9 @@ export function JourneyScreen({ navigation, route }: Props) {
               {hint && <View style={s.prompt}>
                 <Text style={s.note}>{line.tip}</Text>
                 <Text style={s.english}>{line.sample}</Text>
-                <Pressable onPress={() => speak(line.sample)}><Text style={s.link}>听例句</Text></Pressable>
+                <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => speak(line.sample)}>
+                  <Text style={s.link}>听例句</Text>
+                </Pressable>
               </View>}
               <Text style={s.mini}>系统识别可能联网。语音转成文字后，可修改再点「回应」。按目标句型匹配，不评判发音。</Text>
             </> : trip.card && <>
@@ -306,17 +320,29 @@ export function JourneyScreen({ navigation, route }: Props) {
               <Text style={s.english}>{trip.card[1]}</Text>
               <Text style={s.note}>{trip.card[2]}</Text>
               <View style={s.row}>
-                <Pressable onPress={() => speak(trip.card![1])}><Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档读卡片'}</Text></Pressable>
-                <Pressable onPress={() => void openShare('trip', trip.key)}><Text style={s.success}>分享纪念卡 (+10)</Text></Pressable>
+                <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => speak(trip.card![1])}>
+                  <Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档读卡片'}</Text>
+                </Pressable>
+                <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => void openShare('trip', trip.key)}>
+                  <Text style={s.success}>分享纪念卡 (+10)</Text>
+                </Pressable>
               </View>
               <Text style={s.success}>已存入共同回忆 · {trip.skill}</Text>
-              <Pressable style={s.next} onPress={() => change('专属约会')}><Text style={s.nextText}>去看专属约会</Text></Pressable>
-              <Pressable onPress={() => move(-1)}><Text style={s.link}>挑选下一段旅程</Text></Pressable>
-              <Pressable onPress={() => move(selected, 0)}><Text style={s.link}>再练三句 · 保留第一次的卡片</Text></Pressable>
+              <Pressable style={({ pressed }) => [s.next, pressed && s.nextPressed]} onPress={() => change('专属约会')}>
+                <Text style={s.nextText}>去看专属约会</Text>
+              </Pressable>
+              <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => move(-1)}>
+                <Text style={s.link}>挑选下一段旅程</Text>
+              </Pressable>
+              <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => move(selected, 0)}>
+                <Text style={s.link}>再练三句 · 保留第一次的卡片</Text>
+              </Pressable>
             </>}
           </>}
           {!!problem && <Text accessibilityLiveRegion="polite" style={s.errorText}>{problem}</Text>}
-          {!!problem && !trip && <Pressable onPress={() => setAttempt(n => n + 1)}><Text style={s.link}>重新加载</Text></Pressable>}
+          {!!problem && !trip && <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => setAttempt(n => n + 1)}>
+            <Text style={s.link}>重新加载</Text>
+          </Pressable>}
         </ScrollView>
       </KeyboardAvoidingView>
       <ShareCardModal card={shareCard} onClose={() => setShareCard(null)} />
@@ -332,18 +358,18 @@ const s = StyleSheet.create({
   miniPortrait: { width: 64, height: 78, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
   heroPortrait: { width: '38%', aspectRatio: 0.77, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
   langTabs: { flexDirection: 'row', gap: 8 },
-  langTab: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: 9, alignItems: 'center', borderWidth: 1, borderColor: colors.border, gap: 2 },
-  langTabActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  langTabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '600' },
+  langTab: { flex: 1, backgroundColor: colors.surfaceMuted, borderRadius: radius.md, paddingVertical: 9, alignItems: 'center', gap: 2 },
+  langTabActive: { backgroundColor: colors.primary },
+  langTabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   langTabTextActive: { color: colors.inkInverse },
   dueDot: { color: colors.accentText, fontSize: 10, fontWeight: '600' },
-  dueDotActive: { color: '#E6EFEA' },
+  dueDotActive: { color: colors.primarySoft },
   card: { padding: 18, borderRadius: radius.lg, gap: 6, borderWidth: 1, borderColor: colors.border, ...shadows.soft },
-  kicker: { color: colors.accentText, fontSize: 12, fontWeight: '600' },
-  title: { fontSize: 24, color: colors.ink, fontWeight: '700' },
-  heading: { color: colors.ink, fontSize: 18, lineHeight: 25, fontWeight: '600' },
-  note: { color: colors.inkSecondary, fontSize: 14, lineHeight: 22 },
-  mini: { color: colors.inkMuted, fontSize: 12, lineHeight: 19 },
+  kicker: { ...typography.overline, fontVariant: ['tabular-nums'] },
+  title: { ...typography.display },
+  heading: { fontFamily: fonts.serif, color: colors.ink, fontSize: 19, lineHeight: 26, fontWeight: '600' },
+  note: { ...typography.bodyMuted, fontSize: 14, lineHeight: 22 },
+  mini: { ...typography.caption, lineHeight: 19 },
   link: { color: colors.primaryText, fontWeight: '600', paddingVertical: 6, fontSize: 14 },
   track: { flexDirection: 'row', gap: 6, marginTop: 6 },
   bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.border },
@@ -351,13 +377,14 @@ const s = StyleSheet.create({
   scene: { flexDirection: 'row', alignItems: 'center', gap: 16, justifyContent: 'center' },
   art: { width: '38%', aspectRatio: 0.77, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.portraitBg, borderWidth: 1, borderColor: colors.border },
   large: { width: '62%', maxWidth: 208 },
-  english: { color: colors.ink, fontSize: 18, lineHeight: 26 },
+  english: { ...typography.quote, fontSize: 18, lineHeight: 27 },
   success: { color: colors.primaryText, fontSize: 13, lineHeight: 21, fontWeight: '600' },
   accentFeedback: { color: colors.accentText, fontSize: 13, lineHeight: 21, fontWeight: '500' },
   errorText: { color: colors.danger, fontSize: 13, lineHeight: 20 },
   prompt: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 15, gap: 6 },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, padding: 14, fontSize: 15, color: colors.ink },
   next: { backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 11, paddingHorizontal: 22 },
+  nextPressed: { backgroundColor: colors.primaryPressed },
   nextText: { color: colors.inkInverse, fontWeight: '600', fontSize: 14, textAlign: 'center' },
   dim: { opacity: 0.45 },
 });

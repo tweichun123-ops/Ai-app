@@ -22,7 +22,8 @@ export function GradientButton({ title, onPress, disabled, variant = 'primary', 
         variant === 'primary' && styles.primary,
         variant === 'secondary' && styles.secondary,
         variant === 'premium' && styles.premium,
-        pressed && !disabled && styles.pressed,
+        pressed && !disabled && (variant === 'primary' ? styles.primaryPressed : styles.pressed),
+        pressed && !disabled && styles.scalePressed,
         disabled && styles.disabled,
         style,
       ]}
@@ -51,15 +52,18 @@ const styles = StyleSheet.create({
   primary: {
     backgroundColor: colors.primary,
   },
+  primaryPressed: {
+    backgroundColor: colors.primaryPressed,
+  },
   secondary: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderStrong,
   },
   premium: {
-    backgroundColor: '#2A2522',
+    backgroundColor: colors.darkSurface,
     borderWidth: 1,
-    borderColor: '#C8B598',
+    borderColor: colors.darkAccentBorder,
   },
   title: {
     color: colors.inkInverse,
@@ -71,10 +75,13 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   titlePremium: {
-    color: '#F8F4EE',
+    color: colors.darkText,
   },
   pressed: {
-    opacity: 0.88,
+    opacity: 0.84,
+  },
+  scalePressed: {
+    transform: [{ scale: 0.99 }],
   },
   disabled: {
     opacity: 0.45,

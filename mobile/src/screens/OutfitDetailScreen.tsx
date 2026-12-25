@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { GradientButton } from '../components/GradientButton';
 import { Character } from '../components/Character';
 import { HeartPoints } from '../components/HeartPoints';
-import { colors, radius, rarityLabels } from '../theme/theme';
+import { colors, pressFeedback, radius, rarityLabels, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { errorText } from '../services/api';
 import { useAccount } from '../services/session';
@@ -51,9 +51,12 @@ export function OutfitDetailScreen({ navigation, route }: Props) {
   return (
     <ScrollView style={s.root} contentContainerStyle={s.page}>
       <View style={s.topRow}>
-        <Text style={s.meta}>NEXIS · {rarityLabels[rarityKey] || outfit.rarity}</Text>
+        <Pressable hitSlop={8} style={({ pressed }) => pressed && pressFeedback} onPress={() => navigation.goBack()}>
+          <Text style={s.back}>← 衣橱</Text>
+        </Pressable>
         <HeartPoints value={hearts} />
       </View>
+      <Text style={s.meta}>NEXIS · {rarityLabels[rarityKey] || outfit.rarity}</Text>
       <View style={s.art}><Character profile={profile!} outfit={outfit.itemCode} /></View>
       <Text style={s.title}>{outfit.name}</Text>
       {!outfit.isOwned && (
@@ -77,18 +80,18 @@ export function OutfitDetailScreen({ navigation, route }: Props) {
           />
         </>
       )}
-      <GradientButton variant="secondary" disabled={busy} onPress={() => navigation.goBack()} title="返回衣橱" />
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  page: { alignSelf: 'center', maxWidth: 420, width: '100%', paddingVertical: 50, paddingHorizontal: 24, gap: 16 },
+  page: { alignSelf: 'center', maxWidth: 420, width: '100%', paddingVertical: 44, paddingHorizontal: 24, gap: 16 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  meta: { color: colors.accentText, letterSpacing: 1, fontWeight: '600', fontSize: 12 },
-  title: { color: colors.ink, fontSize: 24, fontWeight: '700' },
-  note: { color: colors.inkSecondary, fontSize: 14, lineHeight: 21 },
+  back: { color: colors.primaryText, fontSize: 14, fontWeight: '500', paddingVertical: 4 },
+  meta: { ...typography.overline },
+  title: { ...typography.display },
+  note: { ...typography.bodyMuted, fontSize: 14, lineHeight: 22 },
   error: { color: colors.danger, fontSize: 14, lineHeight: 20 },
   art: { width: '100%', aspectRatio: 240 / 312, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.portraitBg, borderWidth: 1, borderColor: colors.border },
 });
