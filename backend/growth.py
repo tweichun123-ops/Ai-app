@@ -118,6 +118,9 @@ def record_practice(state, body, result, day):
 
 def unlocked(record, earned, key, pacing_guard=False):
     index = list(DATES).index(key)
+    saved = record.get("dates", {}).get(key, {})
+    if saved.get("choices") or saved.get("at"):
+        return True  # Never re-lock an existing story when an experiment changes.
     days_held = record.get("days", 0)
     if pacing_guard:
         min_days = (0, 3, 7)[index]
@@ -216,10 +219,11 @@ def overview(state, persona, day, pacing_guard=False, language=None):
         if next_scene["unlocked"]:
             goal = "赴约 · " + next_scene["name"]
         else:
-            need_trips = max(0, visited + 1 - earned)
-            need_days = max(0, DATE_DAYS[visited] - record.get("days", 0))
-            if pacing_guard and visited < len(min_days_map) and record.get("days", 0) < min_days_map[visited]:
-                goal = f"陪伴满 {min_days_map[visited]} 天后可赴约" + next_scene["name"].split(" · ")[0]
+            index = scenes.index(next_scene)
+            need_trips = max(0, index + 1 - earned)
+            need_days = max(0, DATE_DAYS[index] - record.get("days", 0))
+            if pacing_guard and record.get("days", 0) < min_days_map[index]:
+                goal = f"陪伴满 {min_days_map[index]} 天后可赴约" + next_scene["name"].split(" · ")[0]
             else:
                 goal = f"再完成 {need_trips} 段旅程或陪伴 {need_days} 天，解锁" + next_scene["name"].split(" · ")[0]
     return dict(stage=STAGES[level], goal=goal, finished=earned, visited=visited, dates=scenes,
@@ -275,6 +279,7 @@ def handle(state, persona, body, day, user_id=None):
         record = hero.profile(state, persona)
         if action == "accompany":
             was_done = record.get("day") == day
+            hero.validate_accompaniment(body, day)
             if user_id and not was_done:
                 hero.apply_streak_freeze_if_needed(record, day, lambda: economy.consume_streak_freeze(user_id))
             hero.accompany(record, body, day)

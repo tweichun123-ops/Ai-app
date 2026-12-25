@@ -38,23 +38,23 @@ const teasers: Record<LanguageOption, { label: string; line: string; zh: string 
 
 export function LoginScreen() {
   const { signIn, expired } = useSession();
-  const anonIdRef = useRef(getOrCreateAnonymousId());
-  const attribRef = useRef(readLandingAttribution());
-  const [selectedTemplate, setSelectedTemplate] = useState<AvatarTemplate>(attribRef.current.hero || 'kr_college');
-  const [selectedLang, setSelectedLang] = useState<LanguageOption>(attribRef.current.language || 'ja-JP');
+  const [anonymousId] = useState(getOrCreateAnonymousId);
+  const [attrib] = useState(readLandingAttribution);
+  const landing = useRef<Promise<unknown> | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<AvatarTemplate>(attrib.hero || 'kr_college');
+  const [selectedLang, setSelectedLang] = useState<LanguageOption>(attrib.language || 'ja-JP');
   const [playing, setPlaying] = useState(false);
   const stopVoice = useRef<() => void>(() => {});
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
-  const [inviteCode, setInviteCode] = useState(attribRef.current.inviteCode || '');
-  const [showInvite, setShowInvite] = useState(Boolean(attribRef.current.inviteCode));
+  const [inviteCode, setInviteCode] = useState(attrib.inviteCode || '');
+  const [showInvite, setShowInvite] = useState(Boolean(attrib.inviteCode));
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
   const [message, setMessage] = useState(expired ? '登录已过期，请重新登录' : '');
 
   useEffect(() => {
-    const attrib = attribRef.current;
     const channel = attrib.channel || (attrib.inviteCode ? 'referral' : 'direct');
     const lang = attrib.language || 'ja-JP';
     const template = attrib.hero || 'kr_college';
@@ -70,7 +70,7 @@ export function LoginScreen() {
         props: { channel, lang, template },
       });
     }
-    void trackPublic(anonIdRef.current, events);
+    landing.current = trackPublic(anonymousId, events);
   }, []);
 
   useEffect(() => {
@@ -81,16 +81,21 @@ export function LoginScreen() {
 
   useEffect(() => () => stopVoice.current(), []);
 
+  async function waitForLanding() {
+    // A stalled telemetry request must not block sign-in.
+    await Promise.race([landing.current, new Promise(resolve => setTimeout(resolve, 1000))]);
+  }
+
   function authMeta() {
     return {
-      anonymousId: anonIdRef.current,
-      channel: attribRef.current.channel,
-      utmCampaign: attribRef.current.utmCampaign,
+      anonymousId: anonymousId,
+      channel: attrib.channel,
+      utmCampaign: attrib.utmCampaign,
     };
   }
 
   function currentChannel() {
-    return attribRef.current.channel || (attribRef.current.inviteCode ? 'referral' : 'direct');
+    return attrib.channel || (attrib.inviteCode ? 'referral' : 'direct');
   }
 
   function playTeaser() {
@@ -101,7 +106,7 @@ export function LoginScreen() {
     }
     const item = teasers[selectedLang];
     setPlaying(true);
-    void trackPublic(anonIdRef.current, [
+    void trackPublic(anonymousId, [
       {
         name: 'voice_teaser_played',
         props: { lang: selectedLang, template: selectedTemplate, channel: currentChannel() },
@@ -120,6 +125,7 @@ export function LoginScreen() {
     setBusy(true);
     setMessage('');
     try {
+      await waitForLanding();
       signIn(await guestLogin({
         quickStart: true,
         avatarCode: selectedTemplate,
@@ -147,6 +153,7 @@ export function LoginScreen() {
         setWait(result.retryAfterSec);
         setMessage('请在后端终端查看验证码，5 分钟内有效');
       } else {
+        await waitForLanding();
         signIn(await login(phone, code, consent, inviteCode, authMeta()));
       }
     } catch (error) {
@@ -169,10 +176,10 @@ export function LoginScreen() {
             <Text style={s.badge}>EN · JA · KO</Text>
           </View>
 
-          {!!attribRef.current.inviteCode && (
+          {!!attrib.inviteCode && (
             <View style={s.attribBanner}>
               <Text style={s.attribText}>
-                已自动填入邀请码 {attribRef.current.inviteCode} · 注册/试聊即领 +150 ♥
+                已自动填入邀请码 {attrib.inviteCode} · 注册/试聊即领 +150 ♥
               </Text>
             </View>
           )}
@@ -200,7 +207,7 @@ export function LoginScreen() {
                   stopVoice.current();
                   setPlaying(false);
                   setSelectedTemplate(h.key);
-                  void trackPublic(anonIdRef.current, [
+                  void trackPublic(anonymousId, [
                     {
                       name: 'hero_preview_selected',
                       props: { template: h.key, lang: selectedLang, channel: currentChannel() },
@@ -222,7 +229,7 @@ export function LoginScreen() {
                   stopVoice.current();
                   setPlaying(false);
                   setSelectedLang(lang);
-                  void trackPublic(anonIdRef.current, [
+                  void trackPublic(anonymousId, [
                     {
                       name: 'language_preview_selected',
                       props: { lang, template: selectedTemplate, channel: currentChannel() },

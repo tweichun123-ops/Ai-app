@@ -153,7 +153,7 @@ export async function downloadPosterPng(card: ShareCard): Promise<boolean> {
   }
 }
 
-export async function shareOrDownloadPoster(card: ShareCard): Promise<'shared' | 'downloaded' | 'unsupported'> {
+export async function shareOrDownloadPoster(card: ShareCard): Promise<'shared' | 'downloaded' | 'cancelled' | 'unsupported'> {
   try {
     const canvas = renderPosterCanvas(card);
     if (!canvas) return 'unsupported';
@@ -173,7 +173,8 @@ export async function shareOrDownloadPoster(card: ShareCard): Promise<'shared' |
             return 'shared';
           }
         }
-      } catch {
+      } catch (error) {
+        if ((error as { name?: string })?.name === 'AbortError') return 'cancelled';
         // Fall back to direct PNG download if Web Share with files fails or is unavailable.
       }
     }

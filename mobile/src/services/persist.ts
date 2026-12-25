@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import type { Login } from './api';
 import type { AvatarTemplate, LanguageOption } from '../types/customization';
 
@@ -127,28 +129,53 @@ export function readLandingAttribution(): LandingAttribution {
   }
 }
 
+export function finishLanding() {
+  removeFlag(ANON_KEY);
+  removeFlag(ATTRIB_KEY);
+  if (Platform.OS !== 'web') return;
+  try {
+    const url = new URL(window.location.href);
+    if (/^\/invite\/NX[A-Z0-9]{4,10}\/?$/i.test(url.pathname)) url.pathname = '/';
+    for (const key of ['invite', 'code', 'lang', 'hero', 'avatar', 'utm_source', 'channel', 'utm_campaign']) {
+      url.searchParams.delete(key);
+    }
+    window.history.replaceState(window.history.state, '', url.toString());
+  } catch { /* The visit has still been cleared in local storage. */ }
+}
+
 export function saveSession(session: Login): void {
   try {
-    setFlag(SESSION_KEY, JSON.stringify(session));
+    const { needCompanionCustomization, isGuest, user, session: tokens } = session;
+    const raw = JSON.stringify({
+      needCompanionCustomization, isGuest,
+      user: { user_id: user.user_id, phone: user.phone, is_guest: user.is_guest,
+        profile: { ai_companion: user.profile?.ai_companion || null } },
+      session: { access_token: tokens.access_token, refresh_token: tokens.refresh_token },
+    });
+    if (Platform.OS === 'web') setFlag(SESSION_KEY, raw);
+    else SecureStore.setItem(SESSION_KEY, raw);
   } catch {
     // Ignore serialization errors.
   }
 }
 
 export function loadSession(): Login | null {
-  const raw = getFlag(SESSION_KEY);
-  if (!raw) return null;
   try {
+    const raw = Platform.OS === 'web' ? getFlag(SESSION_KEY) : SecureStore.getItem(SESSION_KEY);
+    if (!raw) return null;
     const parsed = JSON.parse(raw) as Login;
     if (parsed?.user?.user_id && parsed?.session?.access_token) {
       return parsed;
     }
   } catch {
-    removeFlag(SESSION_KEY);
+    return null;
   }
   return null;
 }
 
 export function clearSession(): void {
   removeFlag(SESSION_KEY);
+  if (Platform.OS !== 'web') {
+    try { SecureStore.setItem(SESSION_KEY, ''); } catch { /* Server revocation still applies. */ }
+  }
 }

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import hashlib
+import os
 import secrets
 import sqlite3
 
@@ -283,6 +284,12 @@ def ensure_referral(user_id: str) -> str:
         raise RuntimeError("生成邀请码失败")
 
 
+def invite_url(code: str) -> str:
+    # The root entry also works on static hosts without an SPA rewrite rule.
+    base = os.environ.get("NEXIS_WEB_URL", "https://nexis.app").rstrip("/")
+    return f"{base}/?invite={code}"
+
+
 def referral_summary(user_id: str) -> dict:
     code = ensure_referral(user_id)
     with storage.database() as db:
@@ -297,7 +304,7 @@ def referral_summary(user_id: str) -> dict:
         "totalHeartsEarned": invited_count * REWARD_REFERRAL,
         "referredBy": row[0] if row else None,
         "rewardPerInvite": REWARD_REFERRAL,
-        "shareLink": f"https://nexis.app/invite/{code}?invite={code}&utm_source=referral",
+        "shareLink": invite_url(code) + "&utm_source=referral",
     }
 
 
@@ -407,8 +414,7 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
 
     avatar_code = getattr(persona, "avatar_code", "kr_college") if persona else "kr_college"
     share_url = (
-        f"https://nexis.app/invite/{invite_code}"
-        f"?invite={invite_code}&lang={card_lang}&hero={avatar_code}&utm_source=share_card"
+        invite_url(invite_code) + f"&lang={card_lang}&hero={avatar_code}&utm_source=share_card"
     )
     share_text = (
         f"「{title}」\n"

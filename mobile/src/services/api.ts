@@ -139,7 +139,10 @@ export function userApi(
           onSessionRefreshed?.(currentLogin);
           return true;
         })
-        .catch(() => false)
+        .catch(error => {
+          if (error instanceof ApiError && error.status === 401) return false;
+          throw error; // Preserve the user's refresh token across network failures.
+        })
         .finally(() => {
           refreshPromise = null;
         });
@@ -148,11 +151,12 @@ export function userApi(
   }
 
   async function call<T>(path: string, body?: object, allowRetry = true): Promise<T> {
+    const usedToken = currentLogin.session.access_token;
     try {
       return await request<T>(`users/${currentLogin.user.user_id}/${path}`, body, currentLogin.session.access_token);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        if (allowRetry && await tryRefresh()) {
+        if (allowRetry && (usedToken !== currentLogin.session.access_token || await tryRefresh())) {
           return call<T>(path, body, false);
         }
         onExpired();

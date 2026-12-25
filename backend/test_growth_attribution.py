@@ -263,3 +263,77 @@ class GrowthAttributionTest(unittest.TestCase):
         expected = f"?invite={code}&lang=ja-JP&hero=jp_senior&utm_source=share_card"
         self.assertIn(expected, card["shareUrl"])
         self.assertIn(expected, card["shareText"])
+
+    def test_first_touch_and_return_logins_do_not_inflate_signup_rate(self):
+        phone = "10000006810"
+        for visit in ("visit_first", "visit_return"):
+            for channel in ("xiaohongshu", "douyin"):
+                self.request("growth/public-events", dict(anonymousId=visit, name="landing_viewed",
+                                                          props=dict(channel=channel)))
+            app.CODES_BY_PHONE.clear()
+            self.request("auth/login", dict(phone=phone, code=self.send_code(phone), agreeTerms=True,
+                                            agreePrivacy=True, anonymousId=visit, channel="douyin"))
+        dash = app.analytics.dashboard()
+        self.assertEqual(dash["channels"], [dict(channel="xiaohongshu", landings=2, signups=1, conversionRate=0.5)])
+        self.assertEqual(dash["otomeLoops"]["landingToSignupRate"], 0.5)
+
+    def test_closed_visit_and_atomic_public_batch(self):
+        visit = "anon_two_accounts"
+        event = dict(name="landing_viewed", props=dict(channel="direct"))
+        self.request("growth/public-events", dict(anonymousId=visit, events=[event, {"name": "bad"}]), 400)
+        self.assertEqual(app.analytics.dashboard()["totals"]["totalEvents"], 0)
+        self.request("growth/public-events", dict(anonymousId=visit, events=[event]))
+        first = self.request("auth/guest", dict(quickStart=True, anonymousId=visit))
+        self.assertEqual(self.request("growth/public-events",
+                                     dict(anonymousId=visit, name="voice_teaser_played"))["accepted"], 0)
+        self.request("auth/guest", dict(quickStart=True, anonymousId=visit))
+        with app.storage.database() as db:
+            rows = db.execute("SELECT DISTINCT user_id FROM growth_events WHERE anonymous_id=?", (visit,)).fetchall()
+        self.assertEqual(rows, [(first["user"]["user_id"],)])
+        self.assertEqual(app.analytics.dashboard()["channels"][0]["signups"], 1)
+
+    def test_guest_refresh_after_restart_and_expiry(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime.now(timezone.utc)
+        guest = self.request("auth/guest", dict(quickStart=True))
+        old = guest["session"]
+        path = "users/" + guest["user"]["user_id"] + "/chat/"
+        start = self.request(path + "start", {}, token=old["access_token"])
+        app.SESSIONS_BY_ID.clear()
+        app.USERS_BY_ID.clear()
+        with patch("demo_server._utc_now", return_value=now + timedelta(days=2)):
+            self.request(path + "session", status=401, token=old["access_token"])
+            rotated = self.request("auth/refresh", dict(refreshToken=old["refresh_token"]))["session"]
+            self.request("auth/refresh", dict(refreshToken=old["refresh_token"]), 401)
+            current = self.request(path + "session", token=rotated["access_token"])
+            self.assertEqual(current["sessionId"], start["sessionId"])
+        with patch("demo_server._utc_now", return_value=now + timedelta(days=33)):
+            self.request("auth/refresh", dict(refreshToken=rotated["refresh_token"]), 401)
+
+    def test_freeze_rollback_and_pacing_for_legacy_dates(self):
+        from datetime import date, timedelta
+        guest = self.request("auth/guest", dict(quickStart=True, avatarCode="jp_senior"))
+        uid = guest["user"]["user_id"]
+        self.token = guest["session"]["access_token"]
+        path = "users/" + uid + "/chat/"
+        sid = self.request(path + "start", dict(offsetMinutes=480))["sessionId"]
+        day = app.chat.today(480)
+        older = (date.fromisoformat(day) - timedelta(days=2)).isoformat()
+        old = app.storage.load_chat(uid)
+        dates = {k: dict(choices=[0, 1], at="2026-01-01") for k in ("tokyo", "paris", "coast")}
+        old["heroes"] = {"jp_senior": dict(day=older, history=[older], days=1, dates=dates, scores=[1, 0, 0], latest=0)}
+        app.storage.save_chat(uid, old)
+        app.economy.add_streak_freeze(uid)
+        req = dict(action="accompany", option=1, day=day, sessionId=sid, hero="jp_senior")
+        with patch.dict(os.environ, NEXIS_EXP_DATE_PACING_GUARD="treatment"):
+            self.request(path + "journey", dict(req, day=older), 400)
+            self.assertEqual(app.economy.get_streak_freezes(uid), 1)
+            with patch("economy.award", side_effect=ValueError("test failure after inventory update")):
+                self.request(path + "journey", req, 400)
+            self.assertEqual(app.economy.get_streak_freezes(uid), 1)
+            self.assertEqual(app.storage.load_chat(uid), old)
+            result = self.request(path + "journey", req)["growth"]
+            self.assertTrue(all(d["unlocked"] and d["card"] for d in result["dates"]))
+            self.assertEqual(app.economy.get_streak_freezes(uid), 0)
+            self.assertEqual(self.request(path + "journey", req)["growth"], result)
+            self.assertEqual(len(app.storage.load_chat(uid)["heroes"]["jp_senior"]["frozenDays"]), 1)

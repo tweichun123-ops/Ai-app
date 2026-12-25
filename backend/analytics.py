@@ -150,41 +150,53 @@ def track(
     return {"eventId": event_id, "eventName": event_name, "createdAt": created_at}
 
 
-def track_public(event_name: str, anonymous_id: str, props: dict | None = None) -> dict:
+def track_public_batch(anonymous_id, events):
     anon = normalize_anonymous_id(anonymous_id)
     if not anon:
         raise ValueError("anonymousId 格式无效")
-    if not isinstance(event_name, str) or event_name not in PUBLIC_PRELOGIN_EVENTS:
-        raise ValueError("不支持的登录前事件")
-    now_mono = time.monotonic()
-    cutoff = now_mono - 60.0
+    rows = []
+    for item in events:
+        name = item.get("name") if isinstance(item, dict) else None
+        if not isinstance(name, str) or name not in PUBLIC_PRELOGIN_EVENTS:
+            raise ValueError("不支持的登录前事件")
+        rows.append((generate_id("evt"), anon, name, _sanitize_props(item.get("props")), now_iso()))
     with _RATE_LOCK:
+        now_mono = time.monotonic()
+        cutoff = now_mono - 60.0
         if len(_PUBLIC_RATE_BUCKETS) > 4096:
-            stale_keys = [
-                k for k, ts_list in _PUBLIC_RATE_BUCKETS.items()
-                if not ts_list or ts_list[-1] <= cutoff
-            ]
-            for k in stale_keys:
-                _PUBLIC_RATE_BUCKETS.pop(k, None)
+            for k, times in list(_PUBLIC_RATE_BUCKETS.items()):
+                if not times or times[-1] <= cutoff:
+                    del _PUBLIC_RATE_BUCKETS[k]
         bucket = [t for t in _PUBLIC_RATE_BUCKETS.get(anon, []) if t > cutoff]
-        if len(bucket) >= PUBLIC_EVENT_RATE_LIMIT:
-            _PUBLIC_RATE_BUCKETS[anon] = bucket
+        if len(bucket) + len(rows) > PUBLIC_EVENT_RATE_LIMIT:
             raise RateLimitError("上报过于频繁，请稍后再试")
-        bucket.append(now_mono)
-        _PUBLIC_RATE_BUCKETS[anon] = bucket
-    return track(event_name, user_id=None, anonymous_id=anon, props=props)
+        with storage.transaction() as db:
+            # One pre-login visit ends at authentication. Discard any delayed
+            # packets instead of letting the next login claim them.
+            if db.execute("SELECT 1 FROM attribution_links WHERE anonymous_id=?", (anon,)).fetchone():
+                return 0
+            db.executemany("""INSERT INTO growth_events(event_id,anonymous_id,event_name,props,created_at)
+                              VALUES(?,?,?,?,?)""", rows)
+        _PUBLIC_RATE_BUCKETS[anon] = bucket + [now_mono] * len(rows)
+    return len(rows)
 
 
-def link_anonymous_events(anonymous_id: str | None, user_id: str) -> int:
+def link_anonymous_events(anonymous_id: str | None, user_id: str) -> bool:
     anon = normalize_anonymous_id(anonymous_id)
     if not anon:
-        return 0
-    with storage.database() as db:
-        result = db.execute(
-            "UPDATE growth_events SET user_id=? WHERE anonymous_id=? AND user_id IS NULL",
-            (user_id, anon),
-        )
-        return result.rowcount
+        return False
+    with storage.transaction() as db:
+        owner = db.execute("SELECT user_id FROM attribution_links WHERE anonymous_id=?", (anon,)).fetchone()
+        if owner:
+            return owner[0] == user_id
+        # Honor pre-migration ownership. Never reassign a visit on a shared device.
+        previous = db.execute("""SELECT user_id FROM growth_events WHERE anonymous_id=?
+                                 AND user_id IS NOT NULL ORDER BY rowid LIMIT 1""", (anon,)).fetchone()
+        db.execute("INSERT INTO attribution_links VALUES (?,?)", (anon, previous[0] if previous else user_id))
+        if previous:
+            return previous[0] == user_id
+        db.execute("UPDATE growth_events SET user_id=? WHERE anonymous_id=? AND user_id IS NULL", (user_id, anon))
+        return True
 
 
 def _iso_hours_ago(hours: int) -> str:
@@ -274,13 +286,15 @@ def dashboard(days: int = 14) -> dict:
 
         event_rows = db.execute(
             """SELECT user_id, anonymous_id, event_name, props FROM growth_events
-               WHERE created_at>=?""",
+               WHERE created_at>=? ORDER BY rowid""",
             (since_window,),
         ).fetchall()
 
     events_by_user: dict[str, set[str]] = {}
     landing_anons: set[str] = set()
     attributed_anons: set[str] = set()
+    first_source: dict[str, str] = {}
+    acquired_users: set[str] = set()
     voice_teasers_played = 0
     checkins_claimed = 0
     checkin_users: set[str] = set()
@@ -293,8 +307,6 @@ def dashboard(days: int = 14) -> dict:
     for uid, anon, ev, props_raw in event_rows:
         if uid is not None:
             events_by_user.setdefault(uid, set()).add(ev)
-        if anon and (uid is not None or ev in ("auth_guest_start", "auth_login_success")):
-            attributed_anons.add(anon)
         try:
             props = json.loads(props_raw) if props_raw else {}
             if not isinstance(props, dict):
@@ -313,14 +325,16 @@ def dashboard(days: int = 14) -> dict:
             elif ev == "voice_teaser_played":
                 multilingual[lang]["teasers"] += 1
 
-        if ev == "landing_viewed":
-            if anon:
-                landing_anons.add(anon)
+        if ev == "landing_viewed" and anon and anon not in first_source:
             ch = normalize_channel(props.get("channel"))
+            first_source[anon] = ch
+            landing_anons.add(anon)
             channel_stats.setdefault(ch, {"landings": 0, "signups": 0})["landings"] += 1
-        elif ev in ("auth_guest_start", "auth_login_success"):
-            ch = normalize_channel(props.get("channel"))
-            channel_stats.setdefault(ch, {"landings": 0, "signups": 0})["signups"] += 1
+        is_signup = ev == "auth_guest_start" or (ev == "auth_login_success" and props.get("isNewUser") is True)
+        if is_signup and uid and uid not in acquired_users and anon in first_source and anon not in attributed_anons:
+            attributed_anons.add(anon)
+            acquired_users.add(uid)
+            channel_stats[first_source[anon]]["signups"] += 1
 
         if ev == "voice_teaser_played":
             voice_teasers_played += 1

@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import os
 import re
+import threading
 
 import coach
 import companion
@@ -133,7 +134,23 @@ def send(state, persona, body, user_id=None):
     return user, assistant, bond["gain"]
 
 
+# Serialize read/modify/write operations on a user's chat without holding
+# a database write lock while waiting for a model reply.
+_user_locks = [threading.RLock() for _ in range(128)]
+
+
 def handle(user, persona, worn, action, body):
+    with _user_locks[hash(user.user_id) % len(_user_locks)]:
+        if action != "journey":
+            return _handle(user, persona, worn, action, body)
+        with storage.transaction() as db:
+            status, response = _handle(user, persona, worn, action, body)
+            if status >= 400:
+                db.rollback()
+            return status, response
+
+
+def _handle(user, persona, worn, action, body):
     import analytics
     import economy
 

@@ -201,10 +201,15 @@ def award(record, trait):
     record["latest"] = trait
 
 
-def accompany(record, body, day):
+def validate_accompaniment(body, day):
     choice = body.get("option")
     if body.get("day") != day or type(choice) is not int or choice not in range(3):
         raise ValueError("请重新打开今天的故事")
+    return choice
+
+
+def accompany(record, body, day):
+    choice = validate_accompaniment(body, day)
     if record.get("day") == day:
         if record["option"] == choice:
             return

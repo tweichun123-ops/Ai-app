@@ -1,5 +1,6 @@
 """Local SQLite storage with WAL mode, persistent sessions, growth analytics, and economy tables."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
@@ -26,8 +27,29 @@ def _hydrate_user(row) -> tuple[User, str | None]:
     return user, worn
 
 
+_active = ContextVar("active_growth_db", default=None)
+
+
+@contextmanager
+def transaction():
+    """A journey's state, inventory, rewards and events must commit together."""
+    if _active.get() is not None:
+        yield _active.get()
+        return
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        token = _active.set(db)
+        try:
+            yield db
+        finally:
+            _active.reset(token)
+
+
 @contextmanager
 def database():
+    if _active.get() is not None:
+        yield _active.get()
+        return
     path = Path(os.environ.get("NEXIS_DB") or Path(__file__).parent / ".data" / "nexis.sqlite3")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=10.0)
@@ -55,6 +77,8 @@ def database():
             db.execute("CREATE INDEX IF NOT EXISTS idx_growth_events_name_time ON growth_events(event_name, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_growth_events_user_time ON growth_events(user_id, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_growth_events_anon ON growth_events(anonymous_id, created_at)")
+            db.execute("""CREATE TABLE IF NOT EXISTS attribution_links (
+                anonymous_id TEXT PRIMARY KEY, user_id TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS wallets (
                 user_id TEXT PRIMARY KEY, hearts INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS heart_ledger (

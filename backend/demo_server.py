@@ -498,7 +498,8 @@ class JsonHandler(BaseHTTPRequestHandler):
                 session.status = "revoked"
                 if CALL_SESSIONS_BY_USER.get(user.user_id, {}).get("owner") == session.session_id:
                     CALL_SESSIONS_BY_USER.pop(user.user_id, None)
-            storage.revoke_session(session.session_id)
+                storage.revoke_session(session.session_id)
+                SESSIONS_BY_ID[session.session_id] = session
             self._send(200, {"data": {"loggedOut": True}})
 
     def _verify_otp_for_phone(self, phone: str, code: str, agree_terms: bool, agree_privacy: bool):
@@ -598,8 +599,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         anonymous_id = analytics.normalize_anonymous_id(body.get("anonymousId"))
         channel = analytics.normalize_channel(body.get("channel"), has_invite=bool(invite_code))
         utm_campaign = str(body.get("utmCampaign", "")).strip()[:40] or None
-        if anonymous_id:
-            analytics.link_anonymous_events(anonymous_id, user.user_id)
+        if anonymous_id and not analytics.link_anonymous_events(anonymous_id, user.user_id):
+            anonymous_id = None
         login_props = {"isNewUser": is_new_user, "channel": channel}
         if utm_campaign:
             login_props["utmCampaign"] = utm_campaign
@@ -682,8 +683,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         anonymous_id = analytics.normalize_anonymous_id(body.get("anonymousId"))
         channel = analytics.normalize_channel(body.get("channel"), has_invite=bool(invite_code))
         utm_campaign = str(body.get("utmCampaign", "")).strip()[:40] or None
-        if anonymous_id:
-            analytics.link_anonymous_events(anonymous_id, user.user_id)
+        if anonymous_id and not analytics.link_anonymous_events(anonymous_id, user.user_id):
+            anonymous_id = None
 
         guest_props = {"quickStart": quick_start, "channel": channel}
         if quick_start:
@@ -721,22 +722,19 @@ class JsonHandler(BaseHTTPRequestHandler):
         refresh_token = str(body.get("refreshToken", "")).strip()
         if not refresh_token:
             return self._send(400, {"message": "缺少 refreshToken"})
-        session = None
+        # Access lasts one day. Derive the rolling 30-day refresh deadline
+        # from the stored access expiry so existing sessions need no migration.
         with STATE_LOCK:
-            for item in SESSIONS_BY_ID.values():
-                if item.refresh_token == refresh_token:
-                    session = item
-                    break
-        if session is None:
-            session = storage.find_session_by_refresh(refresh_token)
-        if not session or session.status != "active" or _is_expired(session.expires_at):
-            return self._send(401, {"message": "刷新令牌无效或已过期"})
-        session.access_token = secrets.token_urlsafe(24)
-        session.refresh_token = secrets.token_urlsafe(24)
-        session.expires_at = iso_after(60 * 24)
-        with STATE_LOCK:
+            with storage.transaction():
+                session = storage.find_session_by_refresh(refresh_token)
+                if (not session or session.status != "active" or
+                        _utc_now() >= _parse_iso8601(session.expires_at) + timedelta(days=29)):
+                    return self._send(401, {"message": "刷新令牌无效或已过期"})
+                session.access_token = secrets.token_urlsafe(24)
+                session.refresh_token = secrets.token_urlsafe(24)
+                session.expires_at = iso_after(60 * 24)
+                storage.save_session(session)
             SESSIONS_BY_ID[session.session_id] = session
-        storage.save_session(session)
         self._send(200, {"message": "会话已刷新", "data": {"session": session.to_dict()}})
 
     def handle_bind_phone(self, path: str):
@@ -796,13 +794,8 @@ class JsonHandler(BaseHTTPRequestHandler):
             raw_events = [{"name": body.get("name"), "props": body.get("props")}]
         if not isinstance(raw_events, list) or not (1 <= len(raw_events) <= 10):
             return self._send(400, {"message": "events 必须是长度 1 到 10 的数组"})
-        accepted = 0
         try:
-            for item in raw_events:
-                if not isinstance(item, dict):
-                    continue
-                analytics.track_public(item.get("name", ""), anonymous_id, item.get("props"))
-                accepted += 1
+            accepted = analytics.track_public_batch(anonymous_id, raw_events)
         except analytics.RateLimitError as error:
             return self._send(429, {"message": str(error)})
         except ValueError as error:

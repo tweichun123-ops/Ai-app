@@ -33,9 +33,11 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
           setNotice('已复制分享文案，可粘贴到微信或小红书。');
         } else {
           setNotice('请选中下方文案手动复制。');
+          return;
         }
       } else {
-        await Share.share({ title: card.title, message: card.shareText, url: card.shareUrl });
+        const result = await Share.share({ title: card.title, message: card.shareText, url: card.shareUrl });
+        if (result.action === Share.dismissedAction) return setNotice('已取消分享。');
         setNotice('已打开系统分享面板。');
       }
       void api.track('share_card_copied', { kind: card.kind });
@@ -49,7 +51,9 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
     setSaving(true);
     try {
       const mode = await shareOrDownloadPoster(card);
-      if (mode === 'shared') {
+      if (mode === 'cancelled') {
+        setNotice('已取消分享。');
+      } else if (mode === 'shared') {
         setNotice('已调起系统海报分享面板！');
         void api.track('share_poster_downloaded', { kind: card.kind, mode });
       } else if (mode === 'downloaded') {
