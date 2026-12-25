@@ -9,6 +9,15 @@ export type ChatMessage = {
 };
 
 export type Memory = { id: string; text: string; savedAt: string };
+export type StreakInfo = { current: number; best: number; doneToday: boolean };
+export type RetentionNudge = {
+  dueReviews: number;
+  unlockedUnfinishedDate: SceneKey | null;
+  accompanyDoneToday: boolean;
+  pointsToNextChapter?: number;
+  shouldPromptPush: boolean;
+};
+
 export type Conversation = {
   practiced: number;
   scene: SceneKey | null;
@@ -25,6 +34,10 @@ export type Conversation = {
     level: number; label: string; points: number; start: number; nextAt: number | null;
     nextLabel: string | null; gain: number; earned: number; limit: number;
   };
+  hearts?: number;
+  isVip?: boolean;
+  streak?: StreakInfo;
+  nudge?: RetentionNudge;
 };
 
 export type ChatAction = 'start' | 'messages' | 'remember' | 'forget' | 'clear' | 'preferences' | 'dismiss' | 'pin' | 'unpin' | 'mood';
@@ -56,7 +69,9 @@ export type StoryAction =
   | { action: 'accompany'; day: string; option: number }
   | { action: 'theme'; scene: SceneKey | null }
   | { action: 'choose'; scene: SceneKey; stage: number; option: number; path?: number };
-export type GrowthAction = { trip: string; step: number; text: string } | (StoryAction & { hero: string });
+export type GrowthAction =
+  | { trip: string; step: number; text: string; offsetMinutes?: number }
+  | (StoryAction & { hero: string; offsetMinutes?: number });
 export type SkillRow = {
   trip: string; step: number; task: string; passed: boolean; reviews: number;
   due: string | null; ready: boolean; retry: boolean; last: string | null;
@@ -76,4 +91,93 @@ export type Hero = {
   traits: { name: string; score: number }[]; tendency: string | null;
   voice: [string, string] | null; situation: string; options: string[]; reply: string | null;
   chapters: { name: string; need: number; text: string | null }[];
+  streak?: StreakInfo;
+};
+
+export type WalletEntry = {
+  entryId: string; delta: number; reason: string; refId: string | null; createdAt: string;
+};
+export type WalletSummary = { hearts: number; ledger: WalletEntry[] };
+
+export type VipPlan = {
+  planCode: 'first_heart' | 'deep_guard' | 'eternal_vow';
+  name: string;
+  badge?: string;
+  price: { symbol: string; value: string; period: string; currency: string };
+  priceYearly?: { symbol: string; value: string; period: string; currency: string };
+  features: string[];
+  benefits: string[];
+  allClosetIncluded: boolean;
+  trialDays: number;
+};
+
+export type SubscriptionStatus = {
+  active: boolean;
+  planCode: string | null;
+  planName: string | null;
+  status: string;
+  billingCycle: string | null;
+  startedAt: string | null;
+  expiresAt: string | null;
+  trialEligible: boolean;
+  allClosetIncluded: boolean;
+};
+
+export type VipPlansPayload = {
+  currency: { symbol: string; code: string; displayName: string };
+  plans: VipPlan[];
+  subscription: SubscriptionStatus;
+  vipValueAnchor: 'control' | 'treatment';
+  hearts: number;
+  cta: string;
+};
+
+export type ReferralSummary = {
+  inviteCode: string;
+  invitedCount: number;
+  totalHeartsEarned: number;
+  referredBy: string | null;
+  rewardPerInvite: number;
+  shareLink: string;
+};
+
+export type GrowthConfig = {
+  experiments: Record<string, 'control' | 'treatment'>;
+  wallet: WalletSummary;
+  referral: ReferralSummary;
+  subscription: SubscriptionStatus;
+  isGuest: boolean;
+};
+
+export type ShareCard = {
+  kind: 'trip' | 'date' | 'hero' | 'profile';
+  title: string;
+  subtitle: string;
+  quoteEn: string;
+  quoteZh: string;
+  companionName: string;
+  inviteCode: string;
+  shareText: string;
+  shareUrl: string;
+  bonusHearts: number;
+  hearts: number;
+};
+
+export type GrowthDashboard = {
+  windowDays: number;
+  generatedAt: string;
+  totals: {
+    accounts: number;
+    guestAccounts: number;
+    registeredAccounts: number;
+    vipActive: number;
+    totalEvents: number;
+  };
+  active: { dau: number; wau: number; waec: number };
+  funnel: { stage: string; label: string; users: number; rateFromStart: number }[];
+  viral: { shareCardsGenerated: number; referralsRedeemed: number; estimatedKFactor: number };
+  experiments: Record<string, {
+    control: { users: number; conversions: Record<string, number> };
+    treatment: { users: number; conversions: Record<string, number> };
+  }>;
 };

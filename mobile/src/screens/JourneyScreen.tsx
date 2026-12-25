@@ -9,20 +9,22 @@ import { listen, read } from '../services/voice';
 import { articulation, Mouth } from '../services/articulation';
 import { useAccount } from '../services/session';
 import { DateList, GrowthHeader, HisStory, Section, Story, StudyPanel } from '../components/GrowthPanels';
-import { Growth, StoryAction, SceneKey, Trip } from '../types/chat';
+import { ShareCardModal } from '../components/ShareCardModal';
+import { Growth, ShareCard, StoryAction, SceneKey, Trip } from '../types/chat';
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Journey'>;
 const tones = ['#264759', '#633e45', '#433861'];
 
 export function JourneyScreen({ navigation, route }: Props) {
-  const { api, profile } = useAccount();
+  const { api, profile, setHeartsBalance } = useAccount();
   const { chatId, outfit } = route.params;
   const insets = useSafeAreaInsets();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [growth, setGrowth] = useState<Growth>();
   const [section, setSection] = useState<Section>('他的成长');
   const [dateKey, setDateKey] = useState<SceneKey>();
+  const [shareCard, setShareCard] = useState<ShareCard | null>(null);
   const [notice, setNotice] = useState('');
   const date = growth?.dates.find(d => d.key === dateKey);
   const [selected, select] = useState(-1);
@@ -163,6 +165,16 @@ export function JourneyScreen({ navigation, route }: Props) {
     finally { setBusy(false); lock.current = false; }
   }
 
+  async function openShare(kind: ShareCard['kind'], refId?: string) {
+    try {
+      const card = await api.shareCard(kind, refId);
+      setHeartsBalance(card.hearts);
+      setShareCard(card);
+    } catch (e) {
+      setProblem(errorText(e));
+    }
+  }
+
   return (
     <LinearGradient colors={[trip ? tones[selected] : '#452b45', '#171424']} style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -177,7 +189,8 @@ export function JourneyScreen({ navigation, route }: Props) {
           {!!notice && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
           {date && growth ? <>
             <Story scene={date} active={date.key === growth.scene} busy={busy}
-              playing={audio === 'speaker'} speak={speak} act={act}>
+              playing={audio === 'speaker'} speak={speak} act={act}
+              onShare={(kind, refId) => void openShare(kind, refId)}>
               <View style={{ width: 64, height: 78, borderRadius: 16, overflow: 'hidden' }}>
                 <Character profile={profile!} outfit={outfit} mouth={mouth} mood="happy" />
               </View>
@@ -186,7 +199,8 @@ export function JourneyScreen({ navigation, route }: Props) {
           </> : !trip ? <>
             {growth && <GrowthHeader growth={growth} section={section} change={change} />}
             {growth && section === '他的成长' && <HisStory growth={growth} act={act} busy={busy}
-              playing={audio === 'speaker'} speak={speak} dates={() => change('专属约会')}>
+              playing={audio === 'speaker'} speak={speak} dates={() => change('专属约会')}
+              onShare={(kind, refId) => void openShare(kind, refId)}>
               <View style={{ width: '40%', aspectRatio: 0.77, borderRadius: 15, overflow: 'hidden' }}>
                 <Character profile={profile!} outfit={outfit} mouth={mouth} mood={growth.hero.reply ? 'happy' : null} />
               </View>
@@ -194,7 +208,7 @@ export function JourneyScreen({ navigation, route }: Props) {
             {growth && section === '英语进度' && <StudyPanel growth={growth} trips={trips} start={move} />}
             {growth && section === '专属约会' && <DateList growth={growth} open={key => { move(-1); setDateKey(key); }} />}
             {growth && section === '双人旅程' && <>
-              <Text style={s.note}>选一段故事，用三句英语决定结局。随时可以回来接着练。</Text>
+              <Text style={s.note}>选一段故事，用三句英语决定结局。每句首次通过奖励 +15 ♥，随时可回来接着练。</Text>
               {trips.map((item, i) => (
                 <Pressable key={item.key} onPress={() => move(i, item.completed)}>
                   <LinearGradient colors={[tones[i], '#2c243d']} style={s.card}>
@@ -247,7 +261,10 @@ export function JourneyScreen({ navigation, route }: Props) {
               <Text style={s.title}>{trip.card[0]}</Text>
               <Text style={s.english}>{trip.card[1]}</Text>
               <Text style={s.note}>{trip.card[2]}</Text>
-              <Pressable onPress={() => speak(trip.card![1])}><Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档读卡片'}</Text></Pressable>
+              <View style={s.row}>
+                <Pressable onPress={() => speak(trip.card![1])}><Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档读卡片'}</Text></Pressable>
+                <Pressable onPress={() => void openShare('trip', trip.key)}><Text style={s.success}>分享纪念卡 (+10 ♥)</Text></Pressable>
+              </View>
               <Text style={s.success}>已存入共同回忆 · {trip.skill}</Text>
               <Pressable style={s.next} onPress={() => change('专属约会')}><Text style={s.dark}>去看专属约会</Text></Pressable>
               <Pressable onPress={() => move(-1)}><Text style={s.link}>挑选下一段旅程</Text></Pressable>
@@ -258,6 +275,7 @@ export function JourneyScreen({ navigation, route }: Props) {
           {!!problem && !trip && <Pressable onPress={() => setAttempt(n => n + 1)}><Text style={s.link}>重新加载</Text></Pressable>}
         </ScrollView>
       </KeyboardAvoidingView>
+      <ShareCardModal card={shareCard} onClose={() => setShareCard(null)} />
     </LinearGradient>
   );
 }

@@ -1,5 +1,18 @@
 import type { Registration, RemoteStatus } from './invites';
-import type { ChatAction, Conversation, GrowthAction, Journey, VoiceTurn } from '../types/chat';
+import type {
+  ChatAction,
+  Conversation,
+  GrowthAction,
+  GrowthConfig,
+  GrowthDashboard,
+  Journey,
+  ReferralSummary,
+  ShareCard,
+  SubscriptionStatus,
+  VipPlansPayload,
+  VoiceTurn,
+  WalletSummary,
+} from '../types/chat';
 import { Platform } from 'react-native';
 import { CustomizationProfile } from '../types/customization';
 
@@ -10,21 +23,29 @@ export type Outfit = {
   itemCode: string;
   name: string;
   rarity: 'SSR' | 'Rare' | 'Common';
+  tab: string;
+  heartCost: number;
+  isFree: boolean;
+  isOwned: boolean;
   isWearing: boolean;
 };
+
 type Persona = {
   language: CustomizationProfile['language'];
   avatar_code: CustomizationProfile['template'];
   preferences?: Omit<CustomizationProfile, 'language' | 'template'> | null;
 };
+
 export type Login = {
   needCompanionCustomization: boolean;
-  user: { user_id: string; profile: { ai_companion: Persona | null } };
-  session: { access_token: string };
+  isGuest?: boolean;
+  referralApplied?: boolean;
+  user: { user_id: string; phone?: string; is_guest?: boolean; profile: { ai_companion: Persona | null } };
+  session: { access_token: string; refresh_token?: string };
 };
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number, public retryAfter = 0) {
+  constructor(message: string, public status: number, public retryAfter = 0, public data?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -47,7 +68,7 @@ async function request<T>(path: string, body?: object, token?: string): Promise<
       signal: controller.signal,
     });
     const result = await response.json();
-    if (!response.ok) throw new ApiError(result.message, response.status, result.data?.retryAfterSec);
+    if (!response.ok) throw new ApiError(result.message, response.status, result.data?.retryAfterSec, result.data);
     return result.data;
   } finally {
     clearTimeout(timer);
@@ -55,20 +76,75 @@ async function request<T>(path: string, body?: object, token?: string): Promise<
 }
 
 export const sendCode = (phone: string) => request<{ retryAfterSec: number }>('auth/send-code', { phone });
-export const login = (phone: string, code: string, consent: boolean) =>
-  request<Login>('auth/login', { phone, code, agreeTerms: consent, agreePrivacy: consent });
+export const login = (phone: string, code: string, consent: boolean, inviteCode?: string) =>
+  request<Login>('auth/login', {
+    phone,
+    code,
+    agreeTerms: consent,
+    agreePrivacy: consent,
+    ...(inviteCode?.trim() ? { inviteCode: inviteCode.trim() } : {}),
+  });
 
-export function userApi(login: Login, onExpired: () => void) {
-  async function call<T>(path: string, body?: object) {
+export const guestLogin = (options: {
+  inviteCode?: string;
+  quickStart?: boolean;
+  language?: CustomizationProfile['language'];
+  avatarCode?: CustomizationProfile['template'];
+  nickname?: string;
+} = {}) =>
+  request<Login>('auth/guest', {
+    quickStart: options.quickStart ?? true,
+    ...(options.inviteCode?.trim() ? { inviteCode: options.inviteCode.trim() } : {}),
+    ...(options.language ? { language: options.language } : {}),
+    ...(options.avatarCode ? { avatarCode: options.avatarCode } : {}),
+    ...(options.nickname ? { nickname: options.nickname } : {}),
+  });
+
+export const refreshSession = (refreshToken: string) =>
+  request<{ session: Login['session'] }>('auth/refresh', { refreshToken });
+
+export function userApi(
+  initialLogin: Login,
+  onExpired: () => void,
+  onSessionRefreshed?: (next: Login) => void,
+) {
+  let currentLogin = initialLogin;
+  let refreshPromise: Promise<boolean> | null = null;
+
+  async function tryRefresh(): Promise<boolean> {
+    const token = currentLogin.session.refresh_token;
+    if (!token) return false;
+    if (!refreshPromise) {
+      refreshPromise = refreshSession(token)
+        .then(({ session }) => {
+          currentLogin = { ...currentLogin, session };
+          onSessionRefreshed?.(currentLogin);
+          return true;
+        })
+        .catch(() => false)
+        .finally(() => {
+          refreshPromise = null;
+        });
+    }
+    return refreshPromise;
+  }
+
+  async function call<T>(path: string, body?: object, allowRetry = true): Promise<T> {
     try {
-      return await request<T>(`users/${login.user.user_id}/${path}`, body, login.session.access_token);
+      return await request<T>(`users/${currentLogin.user.user_id}/${path}`, body, currentLogin.session.access_token);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onExpired();
+      if (error instanceof ApiError && error.status === 401) {
+        if (allowRetry && await tryRefresh()) {
+          return call<T>(path, body, false);
+        }
+        onExpired();
+      }
       throw error;
     }
   }
+
   return {
-    owner: login.user.user_id,
+    owner: currentLogin.user.user_id,
     push: (body?: Registration) => call<RemoteStatus>('push', body),
     customize({ language, template, ...preferences }: CustomizationProfile) {
       const tags = [
@@ -81,16 +157,38 @@ export function userApi(login: Login, onExpired: () => void) {
         personalityTags: tags.length ? tags : ['gentle_kind'],
       });
     },
+    bindPhone: (phone: string, code: string, consent: boolean) =>
+      call<{ user: Login['user'] }>('bind-phone', { phone, code, agreeTerms: consent, agreePrivacy: consent }),
     chat: (action: ChatAction, data: object = {}) => call<Conversation>('chat/' + action, data),
     journey: (sessionId: string, answer?: GrowthAction) =>
-      call<Journey>('chat/journey', { sessionId, ...answer }),
+      call<Journey>('chat/journey', {
+        sessionId,
+        offsetMinutes: -new Date().getTimezoneOffset(),
+        ...answer,
+      }),
     connect: (sessionId: string) => call<{ sessionId: string }>('call/start', { sessionId }),
     turn: (sessionId: string, clientId: string, transcript: string, useModel: boolean) =>
       call<{ turn: VoiceTurn }>('call/stream-turn', { sessionId, clientId, transcript, useModel, isFinal: true }),
     hangUp: (sessionId: string) => call('call/end', { sessionId }),
-    items: () => call<{ items: Outfit[] }>('closet/items'),
+    items: (tab?: string) =>
+      call<{ items: Outfit[]; hearts: number; isVip: boolean; category: string; tabs: string[] }>(
+        tab ? `closet/items?tab=${encodeURIComponent(tab)}` : 'closet/items',
+      ),
     preview: (itemCode: string) => call<{ itemCode: string }>('closet/try-on', { itemCode }),
+    unlockOutfit: (itemCode: string) => call<{ itemCode: string; hearts: number; isOwned: boolean }>('closet/unlock', { itemCode }),
     wear: (itemCode: string | null) => call<{ wornItemCode: string | null }>('closet/wear', { itemCode }),
+    vipPlans: () => call<VipPlansPayload>('vip/plans'),
+    subscribeVip: (planCode: string, billingCycle: 'trial' | 'monthly' | 'yearly' | 'lifetime') =>
+      call<{ subscription: SubscriptionStatus; wallet: WalletSummary }>('vip/subscribe', { planCode, billingCycle }),
+    growthConfig: () => call<GrowthConfig>('growth/config'),
+    track: (name: string, props?: Record<string, string | number | boolean | null>) =>
+      call<{ accepted: number }>('growth/events', { name, props }).catch(() => ({ accepted: 0 })),
+    growthDashboard: (days = 14) => call<GrowthDashboard>(`growth/dashboard?days=${days}`),
+    referral: () => call<ReferralSummary>('growth/referral'),
+    redeemReferral: (inviteCode: string) =>
+      call<{ referral: ReferralSummary; wallet: WalletSummary }>('growth/referral/redeem', { inviteCode }),
+    shareCard: (kind: ShareCard['kind'], refId?: string) =>
+      call<ShareCard>('growth/share-card', { kind, ...(refId !== undefined ? { refId } : {}) }),
     logout: () => call('logout', {}),
   };
 }

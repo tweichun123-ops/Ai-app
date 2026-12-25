@@ -210,7 +210,52 @@ def accompany(record, body, day):
             return
         raise ValueError("今天的选择已保存，请重新打开旅程")
     record.update(day=day, option=choice, days=record.get("days", 0) + 1)
+    history = record.setdefault("history", [])
+    if day not in history:
+        history.append(day)
+        history.sort()
+        if len(history) > 60:
+            del history[:-60]
     award(record, choice)
+
+
+def streak_info(record, day):
+    from datetime import date, timedelta
+
+    done_today = record.get("day") == day
+    history = sorted({d for d in record.get("history", []) if isinstance(d, str)})
+    if not history and record.get("day"):
+        history = [record["day"]]
+    history_set = set(history)
+    try:
+        anchor = date.fromisoformat(day)
+    except ValueError:
+        return {"current": 0, "best": 0, "doneToday": done_today}
+
+    current_streak = 0
+    cursor = anchor if anchor.isoformat() in history_set else anchor - timedelta(days=1)
+    while cursor.isoformat() in history_set:
+        current_streak += 1
+        cursor -= timedelta(days=1)
+
+    best = 0
+    run = 0
+    prev = None
+    for item in history:
+        try:
+            parsed = date.fromisoformat(item)
+        except ValueError:
+            continue
+        if prev is not None and (parsed - prev).days == 1:
+            run += 1
+        else:
+            run = 1
+        prev = parsed
+        if run > best:
+            best = run
+    if not best and record.get("days", 0) > 0:
+        best = max(current_streak, 1)
+    return {"current": current_streak, "best": best, "doneToday": done_today}
 
 
 def unlock(record):
@@ -248,4 +293,5 @@ def view(record, persona, day):
                 traits=[dict(name=t, score=scores[i]) for i, t in enumerate(TRAITS)],
                 tendency=TRAITS[dominant(record)] if voice else None, voice=voice[:2] if voice else None,
                 situation=situation, options=[o[0] for o in options], chapters=chapters,
-                reply=options[record["option"]][1] if done else None)
+                reply=options[record["option"]][1] if done else None,
+                streak=streak_info(record, day))

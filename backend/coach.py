@@ -58,9 +58,51 @@ def local_reply(persona, text, memories, turns):
             return f"You asked me to remember “{facts}.” What's new?", f"你让我记住了「{facts}」。最近有什么新变化？"
         return "My notebook is empty. What would you like me to remember?", "记忆本还是空的。可以点消息下面的「记住」保存。"
     if persona.language == "ja-JP":
-        return ("今日はどんな一日だった？", "今天过得怎么样？") if turns % 2 == 0 else ("その時、どう感じた？", "那时候你有什么感受？")
+        if re.search(r"コーヒー|カフェ|ラテ|coffee|latte|咖啡|美式", text, re.I):
+            return ("カフェに寄って、好きな飲み物を日本語で注文してみない？", "要不要去咖啡馆，试着用日语点你喜欢的饮料？")
+        if re.search(r"仕事|会議|勉強|work|meeting|study|工作|会议|学习", text, re.I):
+            return ("今日うまくいったことを一つだけ教えて。一緒に日本語で言ってみよう。", "告诉我今天一件顺利的事吧，我们一起用日语说说看。")
+        if re.search(r"疲れ|眠い|大変|tired|stress|累|困|压力", text, re.I):
+            return ("お疲れさま。無理しないで、今日は短いひと言だけでもいいよ。", "辛苦啦。别勉强自己，今天只聊短短一句也可以。")
+        if re.search(r"週末|旅行|行きたい|weekend|trip|travel|周末|旅行", text, re.I):
+            return ("次の休みに行きたい場所はどこ？理由も聞かせてね。", "下次休息想去哪里呢？也说说原因吧。")
+        if re.search(r"ご飯|食べ|美味しい|ランチ|ディナー|food|eat|吃|美食|饭", text, re.I):
+            return ("今日食べた中で一番おいしかったものは何？", "今天吃到的东西里，觉得最好吃的是什么？")
+        if memories and turns % 3 == 0:
+            return (f"前に「{memories[0]}」って言っていたよね。最近はどんな感じ？", f"你之前提过「{memories[0]}」，最近怎么样？")
+        ja_prompts = [
+            ("今日はどんな一日だった？小さな楽しみはあった？", "今天过得怎么样？有什么小小开心事吗？"),
+            ("その時、どんな気持ちだった？一言で教えて。", "那时候是什么心情？用一个词告诉我吧。"),
+            ("もし一時間だけ自由なら、今いちばん何をしたい？", "如果突然有一小时自由时间，现在最想做什么？"),
+            ("最近よく聴いている曲はある？今度いっしょに聴きたいな。", "最近常听的歌是什么？下次想和你一起听。"),
+            ("明日の自分にひとこと贈るとしたら、なんて言う？", "如果给明天的自己留一句话，会说什么呢？"),
+            ("さっきの話、もう少し詳しく聞かせてくれる？", "刚才那件事，可以再多跟我说说吗？"),
+        ]
+        ja, zh = ja_prompts[turns % len(ja_prompts)]
+        return (f"{nickname}、" if nickname and (persona.preferences or {}).get("warmth", 0) >= 60 else "") + ja, zh
     if persona.language == "ko-KR":
-        return ("오늘 하루는 어땠어?", "今天过得怎么样？") if turns % 2 == 0 else ("그때 기분이 어땠어?", "当时感觉怎么样？")
+        if re.search(r"커피|카페|라떼|아메리카노|coffee|latte|咖啡|美式", text, re.I):
+            return ("카페에 들러서 평소 마시는 음료를 한국어로 주문해 볼까?", "去咖啡馆用韩语点你平时喝的那杯，要不要试试？")
+        if re.search(r"일|회의|공부|회사|work|meeting|study|工作|会议|学习", text, re.I):
+            return ("오늘 잘 해낸 일 하나만 알려줘. 같이 한국어로 연습해 보자.", "告诉我今天一件顺利的事，我们一起用韩语练练吧。")
+        if re.search(r"피곤|졸려|힘들|스트레스|tired|stress|累|困|压力", text, re.I):
+            return ("오늘 정말 고생 많았어. 천천히 숨 돌리고 편하게 한마디만 해도 괜찮아.", "今天真的辛苦啦。慢慢喘口气，随便聊一句就好。")
+        if re.search(r"주말|여행|가고 싶|weekend|trip|travel|周末|旅行", text, re.I):
+            return ("주말에 시간이 생기면 어디에 가고 싶어? 이유도 궁금해.", "周末有空的话想去哪里？我也很好奇原因。")
+        if re.search(r"밥|먹었|맛있|점심|저녁|food|eat|吃|美食|饭", text, re.I):
+            return ("오늘 먹은 것 중에 제일 맛있었던 메뉴가 뭐야?", "今天吃的食物里，最合你胃口的是什么？")
+        if memories and turns % 3 == 0:
+            return (f"전에 “{memories[0]}”라고 말해줬잖아. 요즘은 어때?", f"你之前说过「{memories[0]}」，最近怎么样？")
+        ko_prompts = [
+            ("오늘 하루는 어땠어? 작지만 좋았던 순간이 있었어?", "今天过得怎么样？有没有小小美好的瞬间？"),
+            ("그때 기분이 어땠어? 편하게 말해줘.", "当时感觉怎么样？放轻松跟我说说吧。"),
+            ("지금 한 시간 자유시간이 생긴다면 뭐 하고 싶어?", "如果现在多出一小时自由时间，你想做什么？"),
+            ("요즘 자주 듣는 노래가 있어? 나도 듣고 싶어.", "最近常听哪首歌？我也想听听看。"),
+            ("내일 꼭 해보고 싶은 작은 계획이 있어?", "明天有没有想完成的小计划？"),
+            ("방금 이야기 조금 더 들려줄래? 계속 듣고 싶어.", "刚才的故事能再多讲一点吗？我想继续听。")
+        ]
+        ko, zh = ko_prompts[turns % len(ko_prompts)]
+        return (f"{nickname}, " if nickname and (persona.preferences or {}).get("warmth", 0) >= 60 else "") + ko, zh
     if re.search(r"order|i.d like|can i get|could i have", text, re.I):
         return "Of course. Is that for here or to go?", "当然。这里喝还是带走？"
     if re.search(r"coffee|latte|americano|咖啡|美式", text, re.I):

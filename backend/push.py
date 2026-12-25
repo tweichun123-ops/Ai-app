@@ -77,9 +77,26 @@ def check_result(uid, token, result, now):
                 logging.warning("Expo rejected a notification")
 
 
+def pick_message(uid, hour, local, state):
+    import growth
+
+    day = local.date().isoformat()
+    due_reviews = sum(1 for r in growth.learning(state, day) if r["ready"] or r["retry"])
+    if due_reviews > 0:
+        return f"今天有 {due_reviews} 句英语复习到期啦，花一分钟轻松巩固一下？"
+    earned = sum(1 for j in state.get("journeys", {}).values() if "at" in j)
+    for record in state.get("heroes", {}).values():
+        completed_dates = sum(1 for d in record.get("dates", {}).values() if "at" in d)
+        if (record.get("days", 0) >= 1 or earned > completed_dates) and completed_dates < len(growth.DATES):
+            return "收到一封新的专属约会邀请，有空来看看吗？"
+    return INVITES[hour][local.toordinal() % 2]
+
+
 def dispatch(now=None):
     if not enabled():
         return
+    import analytics
+
     now = now or datetime.now(timezone.utc)
     with storage.database() as db:
         rows = db.execute("SELECT user_id,token,hour,offset,day,ticket,sent_at FROM deliveries").fetchall()
@@ -105,10 +122,12 @@ def dispatch(now=None):
             recent = next((m for m in reversed(state.get("messages", [])) if m["role"] == "user"), None)
             if recent and now - datetime.fromisoformat(recent["createdAt"].replace("Z", "+00:00")) < timedelta(minutes=30):
                 continue
-            message = INVITES[hour][local.toordinal() % 2]
+            message = pick_message(uid, hour, local, state)
             result = post("send", [{"to": token, "title": "Nexis", "body": message, "ttl": 900,
                                     "channelId": "companion", "data": {"kind": "invitation"}}])[0]
             check_result(uid, token, result, now)
+            if result.get("status") == "ok":
+                analytics.track("push_sent", user_id=uid, props={"hour": hour})
         except (OSError, HTTPException, ValueError, IndexError, KeyError, TypeError, AttributeError):
             logging.warning("Unable to confirm Expo delivery")
 

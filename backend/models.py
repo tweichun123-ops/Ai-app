@@ -92,6 +92,7 @@ class User:
     last_login_at: str | None = None
     profile: UserProfile = field(default_factory=UserProfile)
     consent: UserConsent | None = None
+    is_guest: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -105,6 +106,7 @@ class VerificationCode:
     channel: Literal["sms"] = "sms"
     expires_at: str = ""
     is_used: bool = False
+    attempts: int = 0
     sent_at: str = field(default_factory=now_iso)
 
     def to_dict(self) -> dict:

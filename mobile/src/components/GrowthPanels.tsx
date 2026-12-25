@@ -93,9 +93,9 @@ export function DateList({ growth, open }: { growth: Growth; open: (key: SceneKe
   </>;
 }
 
-export function Story({ scene, active, busy, playing, speak, act, children }: {
+export function Story({ scene, active, busy, playing, speak, act, onShare, children }: {
   scene: DateScene; active: boolean; busy: boolean; playing: boolean; speak: (text: string) => void;
-  act: (action: StoryAction) => void; children: React.ReactNode;
+  act: (action: StoryAction) => void; onShare?: (kind: 'date', refId: string) => void; children: React.ReactNode;
 }) {
   const { key, paths, choices, card, invite } = scene;
   if (!paths || !invite) return null;
@@ -120,12 +120,19 @@ export function Story({ scene, active, busy, playing, speak, act, children }: {
       {!!card && <Text style={s.heading}>{card[0]}</Text>}
       <Text style={s.english}>{english}</Text>
       <Text style={s.small}>{translation}</Text>
-      <Pressable hitSlop={6} onPress={() => speak(english)}>
-        <Text style={s.accent}>{playing ? '停止朗读' : card ? '听他读纪念卡' : '听他读邀请'}</Text>
-      </Pressable>
+      <View style={s.row}>
+        <Pressable hitSlop={6} onPress={() => speak(english)}>
+          <Text style={s.accent}>{playing ? '停止朗读' : card ? '听他读纪念卡' : '听他读邀请'}</Text>
+        </Pressable>
+        {!!card && !!onShare && (
+          <Pressable hitSlop={6} onPress={() => onShare('date', key)}>
+            <Text style={s.mint}>分享纪念卡 (+10 ♥)</Text>
+          </Pressable>
+        )}
+      </View>
     </View>
-    {card ? <Text style={s.mint}>{scene.trait} +1   ·   已存入共同回忆</Text> : <>
-      <Text style={s.small}>选择 {choices.length + 1} / 2   ·   选定后会自动保存，无法改写</Text>
+    {card ? <Text style={s.mint}>{scene.trait} +1   ·   已存入共同回忆（完成约会 +40 ♥）</Text> : <>
+      <Text style={s.small}>选择 {choices.length + 1} / 2   ·   完成结局奖励 +40 ♥</Text>
       {options.map((label, option) => <Pressable key={label} disabled={busy} style={s.choice}
         onPress={() => act({ action: 'choose', scene: key, stage: choices.length, path: choices[0], option })}>
         <Text style={s.accent}>{label}   ›</Text>
@@ -160,21 +167,23 @@ const s = StyleSheet.create({
   choice: { padding: 14, alignItems: 'center', backgroundColor: '#ffb6b61c', borderWidth: 1, borderColor: '#ffb6b655', borderRadius: 20 },
 });
 
-export function HisStory({ growth, act, children, playing, speak, busy, dates }: {
+export function HisStory({ growth, act, children, playing, speak, busy, dates, onShare }: {
   growth: Growth; act: (action: StoryAction) => void; children: React.ReactNode; busy: boolean;
   playing: boolean; speak: (text: string) => void; dates: () => void;
+  onShare?: (kind: 'hero', refId: string) => void;
 }) {
   const h = growth.hero;
   const points = h.traits.reduce((sum, t) => sum + t.score, 0);
   const next = h.chapters.find(c => !c.text);
-  const pages = h.chapters.filter(c => c.text).reverse();
+  const pages = h.chapters.map((c, idx) => ({ ...c, idx })).filter(c => c.text).reverse();
+  const streak = h.streak?.current ?? 0;
   return <>
     <LinearGradient colors={['#754752', '#2e243e']} style={s.box}>
       <View style={s.row}>
         {children}
         <View style={[s.flex, { gap: 6 }]}>
           <Text style={s.heading}>{h.name}</Text>
-          <Text style={s.accent}>陪伴 {h.days} 天  ·  成长 {points}</Text>
+          <Text style={s.accent}>陪伴 {h.days} 天{streak > 0 ? ` · 连续 ${streak} 天` : ''} · 成长 {points}</Text>
           <Text style={s.body}>{h.tendency ? '渐渐更' + h.tendency : '等你翻开第一页'}</Text>
           <Text style={s.small}>{next ? '再得 ' + (next.need - points) + ' 点，解锁「' + next.name + '」' : '个人故事已读完'}</Text>
         </View>
@@ -189,7 +198,7 @@ export function HisStory({ growth, act, children, playing, speak, busy, dates }:
       </View>
     </LinearGradient>
     <View style={s.box}>
-      <Text style={s.accent}>今日陪伴   ✦   {h.reply ? '已记录' : '你会怎么说？'}</Text>
+      <Text style={s.accent}>今日陪伴   ✦   {h.reply ? '已记录 (+20 ♥)' : '完成奖励 +20 ♥'}</Text>
       <Text style={s.body}>{h.situation}</Text>
       {h.reply ? <>
         <Text style={s.mint}>{h.reply}</Text>
@@ -201,7 +210,7 @@ export function HisStory({ growth, act, children, playing, speak, busy, dates }:
           <Text style={s.accent}>{h.traits[option].name} +1</Text>
         </Pressable>
       ))}
-      <Text style={s.small}>每天为他选一次，按北京时间更新。每场约会结局也会增加 1 点。中断无需补签。</Text>
+      <Text style={s.small}>每天为他选一次，每场约会结局也会增加 1 点。中断无需补签。</Text>
     </View>
     {h.voice && <View style={s.box}>
       <Text style={s.english}>{h.voice[0]}</Text>
@@ -210,7 +219,15 @@ export function HisStory({ growth, act, children, playing, speak, busy, dates }:
     </View>}
     <Text style={s.heading}>他的手记 · {h.title}　{pages.length}/{h.chapters.length}</Text>
     {pages.map(c => <View key={c.need} style={s.box}>
-      <Text style={s.accent}>{c.name}</Text><Text style={s.body}>{c.text}</Text>
+      <View style={s.row}>
+        <Text style={s.accent}>{c.name}</Text>
+        {!!onShare && (
+          <Pressable hitSlop={6} onPress={() => onShare('hero', String(c.idx))}>
+            <Text style={s.mint}>分享 (+10 ♥)</Text>
+          </Pressable>
+        )}
+      </View>
+      <Text style={s.body}>{c.text}</Text>
     </View>)}
     {h.chapters.filter(c => !c.text).map(c => <View style={s.row} key={c.need}>
       <Text style={s.body}>{c.name}</Text><Text style={s.small}>成长 {c.need} 点开启</Text>

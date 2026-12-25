@@ -1,0 +1,406 @@
+"""Heart Points ledger, outfit ownership, CNY VIP subscriptions, referrals, and privacy-safe share cards."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
+import sqlite3
+
+import analytics
+import growth
+import hero
+import journey
+from models import generate_id, now_iso
+import storage
+
+WELCOME_HEARTS = 100
+REWARD_ACCOMPANY = 20
+REWARD_JOURNEY_STEP = 15
+REWARD_REVIEW = 15
+REWARD_DATE = 40
+REWARD_REFERRAL = 150
+REWARD_SHARE_DAILY = 10
+REWARD_VIP_BONUS = 200
+
+VIP_PLANS = [
+    {
+        "planCode": "first_heart",
+        "name": "初见心动",
+        "price": {"symbol": "¥", "value": "59", "period": "/月", "currency": "CNY"},
+        "features": ["无限文字聊天", "每日15分钟通话"],
+        "benefits": ["unlimited_text", "daily_call_15m"],
+        "allClosetIncluded": False,
+        "trialDays": 0,
+    },
+    {
+        "planCode": "deep_guard",
+        "name": "深情守护",
+        "badge": "最受欢迎",
+        "price": {"symbol": "¥", "value": "129", "period": "/月", "currency": "CNY"},
+        "priceYearly": {"symbol": "¥", "value": "1499", "period": "/年", "currency": "CNY"},
+        "features": ["无限次视频通话", "多语种自由切换", "每周5套新款穿搭", "超清画质与音质"],
+        "benefits": ["unlimited_call", "all_languages", "all_closet", "hd_media"],
+        "allClosetIncluded": True,
+        "trialDays": 7,
+    },
+    {
+        "planCode": "eternal_vow",
+        "name": "永恒之约",
+        "price": {"symbol": "¥", "value": "2999", "period": "一次性永久买断", "currency": "CNY"},
+        "features": ["终身解锁所有功能", "永久专属形象位"],
+        "benefits": ["lifetime_all", "all_closet", "permanent_slot"],
+        "allClosetIncluded": True,
+        "trialDays": 0,
+    },
+]
+
+PLAN_BY_CODE = {p["planCode"]: p for p in VIP_PLANS}
+
+
+def _iso_after_days(days: int) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days)).replace(tzinfo=None, microsecond=0).isoformat() + "Z"
+
+
+def ensure_wallet(user_id: str) -> int:
+    with storage.database() as db:
+        db.execute(
+            "INSERT OR IGNORE INTO wallets(user_id, hearts, updated_at) VALUES(?,?,?)",
+            (user_id, 0, now_iso()),
+        )
+    _, balance = award(user_id, WELCOME_HEARTS, "welcome", "welcome")
+    return balance
+
+
+def award(user_id: str, delta: int, reason: str, ref_id: str | None = None) -> tuple[bool, int]:
+    if delta <= 0:
+        raise ValueError("奖励数值必须大于 0")
+    now_str = now_iso()
+    created = False
+    with storage.database() as db:
+        db.execute(
+            "INSERT OR IGNORE INTO wallets(user_id, hearts, updated_at) VALUES(?,?,?)",
+            (user_id, 0, now_str),
+        )
+        try:
+            db.execute(
+                """INSERT INTO heart_ledger(entry_id, user_id, delta, reason, ref_id, created_at)
+                   VALUES(?,?,?,?,?,?)""",
+                (generate_id("hlt"), user_id, delta, reason, ref_id, now_str),
+            )
+            db.execute(
+                "UPDATE wallets SET hearts=hearts+?, updated_at=? WHERE user_id=?",
+                (delta, now_str, user_id),
+            )
+            created = True
+        except sqlite3.IntegrityError:
+            created = False
+        balance = db.execute("SELECT hearts FROM wallets WHERE user_id=?", (user_id,)).fetchone()[0]
+    if created:
+        analytics.track("hearts_earned", user_id=user_id, props={"delta": delta, "reason": reason})
+    return created, balance
+
+
+def spend(user_id: str, cost: int, reason: str, ref_id: str | None = None) -> int:
+    if cost < 0:
+        raise ValueError("消耗数值无效")
+    ensure_wallet(user_id)
+    now_str = now_iso()
+    with storage.database() as db:
+        row = db.execute("SELECT hearts FROM wallets WHERE user_id=?", (user_id,)).fetchone()
+        balance = row[0] if row else 0
+        if balance < cost:
+            raise ValueError("心动值不足，可通过每日陪伴、英语练习或邀请好友获得")
+        if cost > 0:
+            db.execute(
+                """INSERT INTO heart_ledger(entry_id, user_id, delta, reason, ref_id, created_at)
+                   VALUES(?,?,?,?,?,?)""",
+                (generate_id("hlt"), user_id, -cost, reason, ref_id, now_str),
+            )
+            db.execute(
+                "UPDATE wallets SET hearts=hearts-?, updated_at=? WHERE user_id=?",
+                (cost, now_str, user_id),
+            )
+            balance -= cost
+    return balance
+
+
+def wallet_summary(user_id: str) -> dict:
+    balance = ensure_wallet(user_id)
+    with storage.database() as db:
+        rows = db.execute(
+            """SELECT entry_id, delta, reason, ref_id, created_at
+               FROM heart_ledger WHERE user_id=? ORDER BY created_at DESC, rowid DESC LIMIT 10""",
+            (user_id,),
+        ).fetchall()
+    return {
+        "hearts": balance,
+        "ledger": [
+            {"entryId": r[0], "delta": r[1], "reason": r[2], "refId": r[3], "createdAt": r[4]}
+            for r in rows
+        ],
+    }
+
+
+def subscription_status(user_id: str) -> dict:
+    now_str = now_iso()
+    with storage.database() as db:
+        row = db.execute(
+            """SELECT plan_code, status, billing_cycle, trial_used, started_at, expires_at
+               FROM subscriptions WHERE user_id=?""",
+            (user_id,),
+        ).fetchone()
+    if not row:
+        return {
+            "active": False,
+            "planCode": None,
+            "planName": None,
+            "status": "none",
+            "billingCycle": None,
+            "startedAt": None,
+            "expiresAt": None,
+            "trialEligible": True,
+            "allClosetIncluded": False,
+        }
+    plan_code, status, billing_cycle, trial_used, started_at, expires_at = row
+    active = status == "active" and (expires_at is None or expires_at > now_str)
+    plan = PLAN_BY_CODE.get(plan_code)
+    return {
+        "active": active,
+        "planCode": plan_code if active else None,
+        "planName": plan["name"] if (active and plan) else None,
+        "status": "active" if active else "expired",
+        "billingCycle": billing_cycle if active else None,
+        "startedAt": started_at,
+        "expiresAt": expires_at,
+        "trialEligible": not bool(trial_used),
+        "allClosetIncluded": bool(active and plan and plan["allClosetIncluded"]),
+    }
+
+
+def has_closet_vip(user_id: str) -> bool:
+    return subscription_status(user_id)["allClosetIncluded"]
+
+
+def subscribe(user_id: str, plan_code: str, billing_cycle: str) -> dict:
+    if plan_code not in PLAN_BY_CODE:
+        raise ValueError("不支持的会员方案")
+    if billing_cycle not in {"trial", "monthly", "yearly", "lifetime"}:
+        raise ValueError("不支持的计费周期")
+    now_str = now_iso()
+    with storage.database() as db:
+        existing = db.execute(
+            "SELECT trial_used FROM subscriptions WHERE user_id=?",
+            (user_id,),
+        ).fetchone()
+        trial_used = int(existing[0]) if existing else 0
+        if billing_cycle == "trial":
+            if trial_used:
+                raise ValueError("每个账号仅可免费试用一次")
+            effective_plan = "deep_guard"
+            expires_at = _iso_after_days(7)
+            trial_used = 1
+        else:
+            effective_plan = plan_code
+            if effective_plan == "eternal_vow" or billing_cycle == "lifetime":
+                effective_plan = "eternal_vow"
+                billing_cycle = "lifetime"
+                expires_at = None
+            elif billing_cycle == "yearly":
+                expires_at = _iso_after_days(365)
+            else:
+                expires_at = _iso_after_days(30)
+        db.execute(
+            """INSERT INTO subscriptions(user_id, plan_code, status, billing_cycle, trial_used, started_at, expires_at, updated_at)
+               VALUES(?,?,?,?,?,?,?,?)
+               ON CONFLICT(user_id) DO UPDATE SET
+                 plan_code=excluded.plan_code, status='active', billing_cycle=excluded.billing_cycle,
+                 trial_used=excluded.trial_used, started_at=excluded.started_at,
+                 expires_at=excluded.expires_at, updated_at=excluded.updated_at""",
+            (user_id, effective_plan, "active", billing_cycle, trial_used, now_str, expires_at, now_str),
+        )
+    if billing_cycle == "trial":
+        analytics.track("vip_trial_activated", user_id=user_id, props={"planCode": effective_plan})
+    else:
+        analytics.track(
+            "vip_subscribed",
+            user_id=user_id,
+            props={"planCode": effective_plan, "billingCycle": billing_cycle},
+        )
+        award(user_id, REWARD_VIP_BONUS, "vip_bonus", f"{effective_plan}:{billing_cycle}")
+    return {"subscription": subscription_status(user_id), "wallet": wallet_summary(user_id)}
+
+
+def owned_codes(user_id: str, closet_items: list[dict]) -> set[str]:
+    if has_closet_vip(user_id):
+        return {item["itemCode"] for item in closet_items}
+    owned = {item["itemCode"] for item in closet_items if item.get("isFree")}
+    with storage.database() as db:
+        rows = db.execute("SELECT item_code FROM owned_outfits WHERE user_id=?", (user_id,)).fetchall()
+    owned.update(row[0] for row in rows)
+    return owned
+
+
+def unlock_outfit(user_id: str, item: dict) -> dict:
+    item_code = item["itemCode"]
+    if item.get("isFree") or has_closet_vip(user_id):
+        return {"itemCode": item_code, "alreadyOwned": True, "hearts": ensure_wallet(user_id)}
+    with storage.database() as db:
+        existing = db.execute(
+            "SELECT 1 FROM owned_outfits WHERE user_id=? AND item_code=?",
+            (user_id, item_code),
+        ).fetchone()
+    if existing:
+        return {"itemCode": item_code, "alreadyOwned": True, "hearts": ensure_wallet(user_id)}
+    cost = int(item.get("heartCost", 0))
+    balance = spend(user_id, cost, "outfit_unlock", item_code)
+    with storage.database() as db:
+        db.execute(
+            "INSERT OR IGNORE INTO owned_outfits(user_id, item_code, unlocked_at) VALUES(?,?,?)",
+            (user_id, item_code, now_iso()),
+        )
+    analytics.track("outfit_unlocked", user_id=user_id, props={"itemCode": item_code, "heartCost": cost})
+    return {"itemCode": item_code, "unlocked": True, "hearts": balance}
+
+
+def ensure_referral(user_id: str) -> str:
+    with storage.database() as db:
+        row = db.execute("SELECT invite_code FROM referrals WHERE user_id=?", (user_id,)).fetchone()
+        if row:
+            return row[0]
+        base_hex = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:6].upper()
+        for attempt in range(5):
+            candidate = "NX" + (base_hex if attempt == 0 else secrets.token_hex(3).upper())
+            try:
+                db.execute(
+                    "INSERT INTO referrals(user_id, invite_code, created_at) VALUES(?,?,?)",
+                    (user_id, candidate, now_iso()),
+                )
+                return candidate
+            except sqlite3.IntegrityError:
+                existing = db.execute("SELECT invite_code FROM referrals WHERE user_id=?", (user_id,)).fetchone()
+                if existing:
+                    return existing[0]
+        raise RuntimeError("生成邀请码失败")
+
+
+def referral_summary(user_id: str) -> dict:
+    code = ensure_referral(user_id)
+    with storage.database() as db:
+        row = db.execute("SELECT referred_by FROM referrals WHERE user_id=?", (user_id,)).fetchone()
+        invited_count = db.execute(
+            "SELECT COUNT(*) FROM referrals WHERE referred_by=?",
+            (user_id,),
+        ).fetchone()[0]
+    return {
+        "inviteCode": code,
+        "invitedCount": invited_count,
+        "totalHeartsEarned": invited_count * REWARD_REFERRAL,
+        "referredBy": row[0] if row else None,
+        "rewardPerInvite": REWARD_REFERRAL,
+        "shareLink": f"https://nexis.app/invite/{code}",
+    }
+
+
+def redeem_referral(user_id: str, code: str) -> dict:
+    ensure_referral(user_id)
+    normalized = str(code or "").strip().upper()
+    if not normalized:
+        raise ValueError("请输入邀请码")
+    with storage.database() as db:
+        inviter = db.execute("SELECT user_id FROM referrals WHERE invite_code=?", (normalized,)).fetchone()
+        if not inviter:
+            raise ValueError("邀请码不存在")
+        inviter_id = inviter[0]
+        if inviter_id == user_id:
+            raise ValueError("不能使用自己的邀请码")
+        me = db.execute("SELECT referred_by FROM referrals WHERE user_id=?", (user_id,)).fetchone()
+        if me and me[0]:
+            raise ValueError("你已经绑定过邀请码了")
+        db.execute(
+            "UPDATE referrals SET referred_by=?, redeemed_at=? WHERE user_id=?",
+            (inviter_id, now_iso(), user_id),
+        )
+    award(inviter_id, REWARD_REFERRAL, "referral_inviter", f"inviter:{user_id}")
+    award(user_id, REWARD_REFERRAL, "referral_invitee", f"invitee:{inviter_id}")
+    analytics.track("referral_code_applied", user_id=user_id, props={"inviteCode": normalized})
+    return {"referral": referral_summary(user_id), "wallet": wallet_summary(user_id)}
+
+
+def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, ref_id: str | None, day: str) -> dict:
+    invite_code = ensure_referral(user_id)
+    share_url = f"https://nexis.app/invite/{invite_code}"
+    state = chat_state or {}
+    companion_name = persona.avatar_name if persona else "Nexis 搭档"
+    title = f"我和 {companion_name} 的第 1 段回忆"
+    subtitle = "Nexis · AI 陪伴口语练习"
+    quote_en = "Every small conversation brings us closer."
+    quote_zh = "每一次小小对话，都让彼此更靠近。"
+
+    if kind == "trip":
+        trip_key = ref_id or next(iter(state.get("journeys", {})), "train")
+        trip = journey.TRIPS.get(trip_key)
+        saved = state.get("journeys", {}).get(trip_key, {})
+        if trip and "ending" in saved:
+            card = trip["endings"][saved["ending"]]
+            title, quote_en, quote_zh = card[0], card[1], card[2]
+            subtitle = f"双人旅程 · {trip['title']}"
+        elif trip:
+            title = trip["title"]
+            subtitle = f"双人旅程 · {trip['skill']}"
+    elif kind == "date":
+        record = hero.current(state, persona) if persona else {}
+        scene_key = ref_id or next(iter(record.get("dates", {})), "tokyo")
+        saved = record.get("dates", {}).get(scene_key, {})
+        if scene_key in growth.DATES and "at" in saved:
+            card = growth.ending(scene_key, saved)
+            title, quote_en, quote_zh = card[0], card[1], card[2]
+            subtitle = f"专属约会 · {growth.DATES[scene_key]['name']}"
+        elif scene_key in growth.DATES:
+            title = growth.DATES[scene_key]["name"]
+            subtitle = "专属约会纪念卡"
+    elif kind == "hero":
+        arc_title, entries = hero.arc(persona)
+        record = hero.current(state, persona)
+        unlocked = [i for i, n in enumerate(hero.MILESTONES) if str(n) in record.get("chapters", {})]
+        idx = unlocked[-1] if unlocked else 0
+        if ref_id is not None and str(ref_id).isdigit():
+            parsed = int(ref_id)
+            if 0 <= parsed < len(entries):
+                idx = parsed
+        title = f"{arc_title} · {hero.CHAPTERS[idx]}"
+        subtitle = f"{companion_name} 的私人手记"
+        quote_en = (hero.line(record) or ("Stay a little longer with me.",))[0]
+        quote_zh = entries[idx]
+    elif kind == "profile":
+        record = hero.current(state, persona) if persona else {}
+        days = record.get("days", 0)
+        title = f"我和 {companion_name}"
+        subtitle = f"已陪伴 {days} 天 · 一起练口语"
+        voice = hero.line(record)
+        if voice:
+            quote_en, quote_zh = voice[0], voice[1]
+    else:
+        raise ValueError("不支持的分享卡片类型")
+
+    share_text = (
+        f"「{title}」\n"
+        f"{quote_en}\n"
+        f"{quote_zh}\n"
+        f"— 在 Nexis 和 {companion_name} 一起边聊边练口语\n"
+        f"填写邀请码 {invite_code}，双方各得 {REWARD_REFERRAL} 心动值：{share_url}"
+    )
+    created, balance = award(user_id, REWARD_SHARE_DAILY, "daily_share", day)
+    analytics.track("share_card_generated", user_id=user_id, props={"kind": kind, "bonusAwarded": created})
+    return {
+        "kind": kind,
+        "title": title,
+        "subtitle": subtitle,
+        "quoteEn": quote_en,
+        "quoteZh": quote_zh,
+        "companionName": companion_name,
+        "inviteCode": invite_code,
+        "shareText": share_text,
+        "shareUrl": share_url,
+        "bonusHearts": REWARD_SHARE_DAILY if created else 0,
+        "hearts": balance,
+    }

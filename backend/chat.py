@@ -17,12 +17,14 @@ MAX_TURNS = 40
 MAX_NOTES = 20
 
 
-def today():
-    return datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+def today(offset_minutes=480):
+    if type(offset_minutes) is not int or not -720 <= offset_minutes <= 840:
+        offset_minutes = 480
+    return datetime.now(timezone(timedelta(minutes=offset_minutes))).date().isoformat()
 
 
 def progress(state, text=None):
-    day = today()
+    day = today(state.get("tzOffset", 480))
     if state.get("day") != day:
         state.update(day=day, earned=0, seen=[])
     gain = 0
@@ -87,7 +89,9 @@ def relevant_notes(entries, text):
     return [m["text"] for m in ranked[:5]]
 
 
-def send(state, persona, body):
+def send(state, persona, body, user_id=None):
+    import analytics
+
     text = coach.field(body, "text", 1000)
     turn_id = body.get("clientId", generate_id("turn"))
     if not isinstance(turn_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", turn_id):
@@ -121,10 +125,18 @@ def send(state, persona, body):
     if bond["label"] != stage:
         companion.add_event(state, dict(id=f"level-{bond['level']}", at=now_iso(), kind="level",
                                         level=bond["level"], text=bond["label"]))
+    if user_id:
+        if not state.get("firstMessageTracked"):
+            state["firstMessageTracked"] = True
+            analytics.track("first_chat_message", user_id=user_id, props={"lang": persona.language, "engine": engine})
+        analytics.track("chat_message_sent", user_id=user_id, props={"lang": persona.language, "engine": engine})
     return user, assistant, bond["gain"]
 
 
 def handle(user, persona, worn, action, body):
+    import analytics
+    import economy
+
     state = storage.load_chat(user.user_id)
     if state is None:
         if action != "start":
@@ -133,6 +145,11 @@ def handle(user, persona, worn, action, body):
         start(state, persona)
     if body.get("sessionId", state["sessionId"]) != state["sessionId"]:
         return 409, {"message": "会话已更新，请重新打开聊天"}
+    if action in ("start", "journey"):
+        offset = body.get("offsetMinutes")
+        if type(offset) is int and -720 <= offset <= 840:
+            state["tzOffset"] = offset
+    current_day = today(state.get("tzOffset", 480))
     companion.initialize(state)
     extra = {}
     gain = 0
@@ -142,9 +159,9 @@ def handle(user, persona, worn, action, body):
         elif action in ("preferences", "mood", "pin", "unpin", "dismiss"):
             companion.change(state, action, body)
         elif action == "journey":
-            extra = growth.handle(state, persona, body, today())
+            extra = growth.handle(state, persona, body, current_day, user_id=user.user_id)
         elif action == "send":
-            u, a, gain = send(state, persona, body)
+            u, a, gain = send(state, persona, body, user_id=user.user_id)
             extra = dict(userMessage=u, assistantMessage=a)
         elif action in ("remember", "forget"):
             update_memories(state, action, body)
@@ -157,6 +174,7 @@ def handle(user, persona, worn, action, body):
     if action != "session":
         storage.save_chat(user.user_id, state)
     config = coach.provider()
+    pacing_guard = analytics.variant(user.user_id, "date_pacing_guard") == "treatment"
     return 200, {"data": {
         **extra, "userId": user.user_id, "sessionId": state["sessionId"], "createdAt": state["createdAt"],
         "companion": {"name": persona.avatar_name, "language": persona.language,
@@ -168,4 +186,8 @@ def handle(user, persona, worn, action, body):
         "prefs": state["prefs"], "welcome": state.get("welcome"),
         "modelHost": config[2] if config else None,
         "localModel": bool(config and config[2] == "127.0.0.1" and os.getenv("NEXIS_LOCAL_AI") == "1"),
+        "hearts": economy.wallet_summary(user.user_id)["hearts"],
+        "isVip": economy.subscription_status(user.user_id)["active"],
+        "streak": hero.streak_info(hero.current(state, persona), current_day),
+        "nudge": growth.retention_nudge(state, persona, current_day, pacing_guard=pacing_guard),
     }}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   SafeAreaView,
@@ -45,13 +45,18 @@ const voices: { key: VoiceType; label: string }[] = [
 const stepTitles = ['语言选择', '形象匹配', '性格设置', '声线与称呼', '确认搭档'];
 
 export function CustomizationWizardScreen({ navigation }: Props) {
-  const { profile: saved, saveProfile, signOut } = useAccount();
+  const { api, profile: saved, experiments, saveProfile, signOut } = useAccount();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [step, setStep] = useState(0);
   const [profile, setProfile] = useState<CustomizationProfile>(saved || defaultProfile);
 
   const selectedTemplate = useMemo(() => templates.find((t) => t.key === profile.template) ?? templates[0], [profile.template]);
+  const quickHighlight = experiments.quick_onboarding === 'treatment';
+
+  useEffect(() => {
+    void api.track('onboarding_step_viewed', { step, editing: Boolean(saved) });
+  }, [api, step, saved]);
 
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -64,6 +69,13 @@ export function CustomizationWizardScreen({ navigation }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function skipAndStart() {
+    run(async () => {
+      await api.track('onboarding_quick_start', { source: 'wizard_skip', step });
+      await saveProfile({ ...defaultProfile, nickname: defaultProfile.nickname });
+    });
   }
 
   function onNext() {
@@ -90,6 +102,15 @@ export function CustomizationWizardScreen({ navigation }: Props) {
         <Text style={styles.header}>定制搭档</Text>
         <Text style={styles.progress}>{step + 1}/5</Text>
       </View>
+
+      {!saved && (
+        <View style={[styles.quickBar, quickHighlight && styles.quickBarHighlight]}>
+          <Text style={styles.quickText}>想先体验对话？可先跳过精细设置，随时回来调整。</Text>
+          <Pressable disabled={busy} onPress={skipAndStart} style={styles.quickBtn}>
+            <Text style={styles.quickBtnText}>跳过定制 · 默认开聊</Text>
+          </Pressable>
+        </View>
+      )}
 
       <View style={styles.split}>
         <ScrollView key={step} keyboardShouldPersistTaps="handled" style={styles.left} contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
@@ -128,6 +149,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
               <Card>
                 <Text style={styles.label}>轻度外观自定义</Text>
                 <Text style={styles.subLabel}>发色</Text>
+                <Text style={styles.hint}>发色仅用于下方简笔示意，精绘立绘保持角色原画发色。</Text>
                 <View style={styles.rowWrap}>
                   {(['black', 'brown', 'gold'] as const).map((c) => (
                     <ChoicePill key={c} active={profile.hairColor === c} label={{ black: '黑色', brown: '棕色', gold: '金色' }[c]} onPress={() => setProfile((p) => ({ ...p, hairColor: c }))} />
@@ -149,7 +171,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
               <MetricRow label="温柔度" value={profile.warmth} onMinus={() => setProfile((p) => ({ ...p, warmth: Math.max(0, p.warmth - 5) }))} onPlus={() => setProfile((p) => ({ ...p, warmth: Math.min(100, p.warmth + 5) }))} />
               <MetricRow label="主动度" value={profile.initiative} onMinus={() => setProfile((p) => ({ ...p, initiative: Math.max(0, p.initiative - 5) }))} onPlus={() => setProfile((p) => ({ ...p, initiative: Math.min(100, p.initiative + 5) }))} />
               <MetricRow label="幽默感" value={profile.humor} onMinus={() => setProfile((p) => ({ ...p, humor: Math.max(0, p.humor - 5) }))} onPlus={() => setProfile((p) => ({ ...p, humor: Math.min(100, p.humor + 5) }))} />
-              <MetricRow label="占有欲" value={profile.possessiveness} onMinus={() => setProfile((p) => ({ ...p, possessiveness: Math.max(0, p.possessiveness - 5) }))} onPlus={() => setProfile((p) => ({ ...p, possessiveness: Math.min(100, p.possessiveness + 5) }))} />
+              <MetricRow label="陪伴黏度" value={profile.possessiveness} onMinus={() => setProfile((p) => ({ ...p, possessiveness: Math.max(0, p.possessiveness - 5) }))} onPlus={() => setProfile((p) => ({ ...p, possessiveness: Math.min(100, p.possessiveness + 5) }))} />
             </Card>
           )}
 
@@ -178,8 +200,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
           {step === 4 && (
             <Card glow>
               <Text style={styles.label}>准备好见面了吗？</Text>
-              <Text style={styles.desc}>已完成定制搭档，点击下方按钮生成“我们的第一张心动照”，并进入衣橱继续解锁搭配。</Text>
-
+              <Text style={styles.desc}>搭档已准备就绪，保存后立即进入聊天，随时可在衣橱与设置中调整。</Text>
             </Card>
           )}
 
@@ -198,7 +219,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
             <Text style={styles.previewName}>{selectedTemplate.label}</Text>
             <Text style={styles.previewMeta}>{languageOptions.find(o => o.key === profile.language)?.label} · {voices.find(o => o.key === profile.voice)?.label}</Text>
             <Text style={styles.previewMeta}>温柔 {profile.warmth} · 主动 {profile.initiative}</Text>
-            <Text style={styles.previewMeta}>幽默 {profile.humor} · 占有 {profile.possessiveness}</Text>
+            <Text style={styles.previewMeta}>幽默 {profile.humor} · 黏度 {profile.possessiveness}</Text>
             <Text style={styles.previewMeta}>称呼：{profile.nickname}</Text>
           </Card>
         </ScrollView>
@@ -234,12 +255,34 @@ const styles = StyleSheet.create({
   back: { color: '#d8c8ff', fontSize: 14 },
   header: { color: '#fff', fontSize: 20, fontWeight: '700' },
   progress: { color: '#ffd7ea', fontSize: 13 },
+  quickBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginHorizontal: 12,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 14,
+    backgroundColor: '#241e38',
+    flexWrap: 'wrap',
+  },
+  quickBarHighlight: {
+    borderWidth: 1,
+    borderColor: '#ff9baf',
+    backgroundColor: '#3a223a',
+  },
+  quickText: { color: '#d8c8ff', fontSize: 12, flex: 1, minWidth: 160 },
+  quickBtn: { backgroundColor: '#ffb2b7', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
+  quickBtnText: { color: '#35142b', fontWeight: '700', fontSize: 12 },
   split: { flex: 1, flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingBottom: 12 },
   left: { flex: 1 },
   right: { flex: 1 },
   stepTitle: { color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 2 },
   label: { color: '#fff', fontSize: 15, fontWeight: '600', marginBottom: 8 },
-  subLabel: { color: '#d5c5ff', marginTop: 6, marginBottom: 6 },
+  subLabel: { color: '#d5c5ff', marginTop: 6, marginBottom: 2 },
+  hint: { color: '#afa1cc', fontSize: 11, lineHeight: 16, marginBottom: 6 },
   desc: { color: '#d0c0ff', lineHeight: 20, marginBottom: 10 },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill: { borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 9, paddingVertical: 8 },
