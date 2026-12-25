@@ -86,7 +86,7 @@ def change(state, action, body):
                                          text=item["text"], reply=messages[idx + 1]["text"]))
 
 
-def welcome(state, persona, offset, now=None):
+def welcome(state, persona, offset, now=None, personal=None):
     if type(offset) is not int or not -720 <= offset <= 840:
         offset = 480
     local = (now or datetime.now(timezone.utc)).astimezone(timezone(timedelta(minutes=offset)))
@@ -103,6 +103,8 @@ def welcome(state, persona, offset, now=None):
         line = "今天想轻松聊聊，还是练一句短短的问候？"
     elif recent == "happy":
         line = "上次聊到一件开心的事，今天还有好消息吗？"
+    elif personal:
+        line = personal[1]
     elif state["memories"]:
         line = "想从记忆本里挑一件事，接着聊聊吗？"
     else:

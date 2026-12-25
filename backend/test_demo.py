@@ -500,3 +500,160 @@ class DemoTest(unittest.TestCase):
                 self.assertTrue(data["exercise"]["matched"], line)
         self.assertEqual(data["practiced"], 9)
         self.assertEqual([x["card"][0] for x in data["trips"]], ["潮汐邮戳", "窗上的小画", "周末的约定"])
+
+    def test_review_schedule_retries_and_legacy_account(self):
+        self.login()
+        self.chat("start", {})
+        ticket = dict(trip="train", step=0, text="Two tickets, please!")
+        with patch("chat.today", return_value="2026-03-01") as clock:
+            miss = self.chat("journey", {**ticket, "text": "Not sure."})
+            self.assertTrue(miss["growth"]["rows"][0]["retry"])
+            first = self.chat("journey", ticket)
+            self.assertEqual(first["growth"]["rows"][0]["due"], "2026-03-02")
+            self.assertFalse(first["growth"]["rows"][0]["retry"])
+            self.assertNotIn("reviewed", self.chat("journey", ticket)["exercise"])
+            for count, (day, due) in enumerate([(2, "2026-03-04"), (4, "2026-03-08"), (9, None)], 1):
+                clock.return_value = f"2026-03-{day:02}"
+                miss = self.chat("journey", {**ticket, "text": "Not sure."})
+                row = miss["growth"]["rows"][0]
+                self.assertTrue(row["retry"] and row["ready"])
+                self.assertEqual(row["reviews"], count - 1)
+                ok = self.chat("journey", ticket)
+                self.assertTrue(ok["exercise"]["reviewed"])
+                repeat = self.chat("journey", ticket)
+                self.assertEqual(repeat["practiced"], 1)
+                row = repeat["growth"]["rows"][0]
+                self.assertEqual((row["reviews"], row["due"], row["ready"]), (count, due, False))
+            user = self.user.split("/")[-1]
+            old = app.storage.load_chat(user)
+            old.pop("practice")
+            app.storage.save_chat(user, old)
+            row = self.chat("journey", {})["growth"]["rows"][0]
+            self.assertTrue(row["passed"] and row["ready"])
+            self.assertIsNone(row["last"])
+            self.assertTrue(self.chat("journey", ticket)["exercise"]["reviewed"])
+
+    def test_dates_require_progress_and_preserve_story(self):
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        hero = "gentle_researcher"
+        theme = dict(action="theme", hero=hero, scene="tokyo")
+        first = dict(action="choose", hero=hero, scene="tokyo", stage=0, option=1)
+        second = dict(first, stage=1, path=1, option=0)
+        start = self.chat("journey", {})
+        self.assertNotIn("intro", start["growth"]["dates"][0])
+        self.chat("journey", theme, 400)
+        self.chat("journey", first, 400)
+        for trip in start["trips"]:
+            for i, line in enumerate(trip["lines"]):
+                data = self.chat("journey", dict(trip=trip["key"], step=i, text=line["sample"]))
+        self.assertEqual([d["unlocked"] for d in data["growth"]["dates"]], [True, False, False])
+        self.chat("journey", dict(first, scene="paris"), 400)
+        self.chat("journey", dict(first, option=True), 400)
+        self.chat("journey", second, 400)
+        for idx, key in enumerate(["tokyo", "paris", "coast"]):
+            self.chat("journey", dict(first, scene=key))
+            self.chat("journey", dict(first, scene=key, option=0), 400)
+            self.chat("journey", dict(second, scene=key, path=0), 400)
+            partial = self.chat("journey", {})["growth"]["dates"][idx]
+            self.assertEqual(partial["choices"], [1])
+            self.assertIn("小桃", partial["letter"])
+            self.assertNotIn("card", partial)
+            done = self.chat("journey", dict(second, scene=key))
+            retry = self.chat("journey", dict(second, scene=key))
+            self.assertEqual(done["growth"], retry["growth"])
+            self.assertEqual(done["timeline"], retry["timeline"])
+            self.assertEqual(sum(t["score"] for t in done["growth"]["hero"]["traits"]), idx + 1)
+            self.assertEqual(done["growth"]["dates"][idx]["trait"], ("体贴", "主动", "体贴")[idx])
+            if idx < 2:
+                card = done["growth"]["dates"][idx]["card"]
+                self.assertIn(card[0], done["growth"]["dates"][idx + 1]["letter"])
+        self.assertEqual(done["growth"]["stage"], "我们的地图")
+        self.assertEqual(sum(e["kind"] == "date" for e in done["timeline"]), 3)
+        self.chat("journey", theme)
+        self.assertEqual(self.chat("clear", {})["scene"], "tokyo")
+        self.assertEqual(self.chat("journey", {})["growth"]["visited"], 3)
+        self.assertIsNone(self.chat("journey", dict(theme, scene=None))["scene"])
+        self.assertEqual(self.chat("session")["bond"]["points"], 0)
+
+    def test_character_choices_switching_and_daily_limits(self):
+        self.login()
+        self.chat("start", {})
+        start = self.chat("journey", {})["growth"]
+        code = start["hero"]["code"]
+        daily = dict(action="accompany", hero=code, option=1, day=start["day"])
+        self.chat("journey", dict(daily, day="1990-01-01"), 400)
+        self.chat("journey", dict(daily, option=False), 400)
+        day = self.chat("journey", daily)
+        self.assertEqual(day, self.chat("journey", daily))
+        self.chat("journey", dict(daily, option=0), 400)
+        self.assertEqual(day["growth"]["hero"]["tendency"], "主动")
+        self.assertTrue(day["growth"]["dates"][0]["unlocked"])
+        self.assertIn("路线", day["growth"]["dates"][0]["letter"])
+        self.assertEqual(day["practiced"], 0)
+        self.chat("journey", dict(action="theme", scene="tokyo", hero=code))
+        self.chat("journey", dict(trip="train", step=0, text="Two tickets, please!"))
+        self.customize("小桃")
+        self.chat("journey", daily, 400)
+        new = self.chat("journey", {})
+        self.assertIsNone(new["scene"])
+        self.assertEqual(new["practiced"], 1)
+        self.assertEqual(new["growth"]["hero"]["days"], 0)
+        self.assertFalse(any(m["kind"] == "hero" for m in new["timeline"]))
+        self.chat("journey", dict(daily, hero="gentle_researcher", option=2))
+        self.assertFalse(any(m["kind"] == "level" for m in self.chat("messages", {"text": "Hi!"})["timeline"]))
+        self.request(self.user + "/companion-customization", {
+            "language": "en-US", "avatarCode": code, "personalityTags": ["gentle_kind"]})
+        back = self.chat("journey", {})
+        self.assertEqual(back["growth"]["hero"], day["growth"]["hero"])
+        self.assertEqual(back["scene"], "tokyo")
+        self.phone = "10000000002"
+        self.login()
+        self.chat("start", {})
+        self.assertEqual(self.chat("journey", {})["growth"]["hero"]["days"], 0)
+
+    def test_thirty_days_without_english_and_unlocked_diaries(self):
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        code = "gentle_researcher"
+        with patch("chat.today") as clock:
+            for n in range(1, 31):
+                clock.return_value = f"2026-05-{n:02}"
+                step = dict(action="accompany", hero=code, day=clock.return_value, option=n % 3)
+                data = self.chat("journey", step)
+                growth = data["growth"]
+                pages = growth["hero"]["chapters"]
+                self.assertEqual(sum(bool(p["text"]) for p in pages),
+                                 sum(p["need"] <= n + growth["visited"] for p in pages))
+                self.assertEqual([d["unlocked"] for d in growth["dates"]], [True, n >= 7, n >= 21])
+                if n in (1, 7):
+                    key = "tokyo" if n == 1 else "paris"
+                    choice = dict(action="choose", scene=key, hero=code, stage=0, option=0)
+                    self.chat("journey", choice)
+                    self.chat("journey", dict(choice, stage=1, path=0))
+            self.assertEqual(data["practiced"], 0)
+            self.assertEqual(sum(m["kind"] == "hero" for m in data["timeline"]), 5)
+
+    def test_all_mobile_diaries_and_branch_endings(self):
+        import growth
+        import hero
+        self.assertEqual(set(hero.ARCS), set(app.MOBILE_TEMPLATES))
+        self.assertEqual(len({situation for situation, choices in hero.DAYS if len(choices) == 3}), 30)
+        self.assertEqual(len({page for title, pages in hero.ARCS.values() for page in pages}), 30)
+        endings = set()
+        for key in growth.DATES:
+            for route in range(2):
+                for option in range(2):
+                    record = {"days": 21, "dates": {}}
+                    for previous in growth.DATES:
+                        if previous == key:
+                            break
+                        record["dates"][previous] = dict(at="2026-02-01", choices=[0, 0])
+                    choice = dict(action="choose", scene=key, stage=0, option=route)
+                    growth.choose(record, 0, choice)
+                    growth.choose(record, 0, dict(choice, stage=1, option=option, path=route))
+                    endings.add(growth.ending(key, record["dates"][key])[0])
+                    self.assertEqual(sum(record["scores"]), 1)
+        self.assertEqual(len(endings), 12)

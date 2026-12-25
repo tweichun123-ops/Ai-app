@@ -6,7 +6,8 @@ import re
 
 import coach
 import companion
-import journey
+import growth
+import hero
 import storage
 from models import generate_id, now_iso
 
@@ -98,11 +99,15 @@ def send(state, persona, body):
                 raise ValueError("不能重复使用同一消息编号")
             return m, messages[i+1], 0
     stage = progress(state)["label"]
+    voice = hero.line(hero.current(state, persona))
+    tone = stage
+    if voice:
+        tone += " · 搭档语气参考 " + voice[1]
     recent = messages[state["contextStart"]:][-8:]
     notes = relevant_notes(state["memories"], text)
     mood = companion.detect(text) if state["prefs"]["mood"] else None
     reply, translation, fix, engine = coach.respond(
-        persona, text, notes, recent, stage, len(messages) // 2, body.get("useModel") is True, mood)
+        persona, text, notes, recent, tone, len(messages) // 2, body.get("useModel") is True, mood)
     user = dict(messageId=generate_id("msg"), role="user", text=text, clientId=turn_id,
                 createdAt=now_iso(), correction=fix, mood=mood)
     assistant = dict(messageId=generate_id("msg"), role="assistant", text=reply, translation=translation,
@@ -133,11 +138,11 @@ def handle(user, persona, worn, action, body):
     gain = 0
     try:
         if action == "start":
-            companion.welcome(state, persona, body.get("offsetMinutes"))
+            companion.welcome(state, persona, body.get("offsetMinutes"), personal=hero.line(hero.current(state, persona)))
         elif action in ("preferences", "mood", "pin", "unpin", "dismiss"):
             companion.change(state, action, body)
         elif action == "journey":
-            extra = dict(exercise=journey.practice(state, body), trips=list(journey.catalog(state)))
+            extra = growth.handle(state, persona, body, today())
         elif action == "send":
             u, a, gain = send(state, persona, body)
             extra = dict(userMessage=u, assistantMessage=a)
@@ -158,7 +163,9 @@ def handle(user, persona, worn, action, body):
                       "personaId": persona.persona_id, "accent": persona.accent, "worn": worn},
         "messages": state["messages"], "memories": state["memories"], "bond": {**bond, "gain": gain},
         "practiced": sum(item["completed"] for item in state.get("journeys", {}).values()),
-        "timeline": companion.timeline(state, journey.moments(state)), "prefs": state["prefs"], "welcome": state.get("welcome"),
+        "scene": hero.current(state, persona).get("scene"),
+        "timeline": companion.timeline(state, growth.moments(state, persona)),
+        "prefs": state["prefs"], "welcome": state.get("welcome"),
         "modelHost": config[2] if config else None,
         "localModel": bool(config and config[2] == "127.0.0.1" and os.getenv("NEXIS_LOCAL_AI") == "1"),
     }}

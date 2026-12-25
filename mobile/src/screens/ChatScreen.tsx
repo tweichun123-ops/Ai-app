@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Character } from '../components/Character';
+import { SceneBackdrop } from '../components/Scenery';
 import { Timeline } from '../components/Timeline';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
@@ -193,6 +194,7 @@ export function ChatScreen({ navigation }: Props) {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[s.root, { paddingTop: Math.max(insets.top, 15), paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <SceneBackdrop scene={data?.scene} />
       <View style={s.frame}>
         <View style={s.header}>
           <Pressable style={s.avatar} onPress={() => open('portrait')} accessibilityLabel="查看角色立绘">
@@ -211,7 +213,7 @@ export function ChatScreen({ navigation }: Props) {
           <Text style={s.tiny}>{bond.points}{bond.nextAt ? ' / ' + bond.nextAt : ' 分'}{bond.gain ? '   +' + bond.gain : ''}  ›</Text>
         </Pressable>}
         <View style={s.actions}>
-          <Pressable style={s.call} disabled={busy || !data} onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel, outfit: data.companion.worn })}>
+          <Pressable style={s.call} disabled={busy || !data} onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel, scene: data.scene, outfit: data.companion.worn })}>
             <Text style={s.callLabel}>语音通话</Text>
           </Pressable>
           <Pressable style={s.journey} disabled={busy || !data}

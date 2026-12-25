@@ -4,6 +4,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Character } from '../components/Character';
+import { SceneBackdrop } from '../components/Scenery';
 import { useAccount } from '../services/session';
 import { articulation, Mouth } from '../services/articulation';
 import { listen, read } from '../services/voice';
@@ -178,7 +179,8 @@ export function VoiceCallScreen({ route, navigation }: Props) {
   const live = phase !== 'idle' && phase !== 'joining' && phase !== 'leaving';
   const clock = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
   return (
-    <LinearGradient colors={['#422b40', '#1e192c', '#13101f']} style={{ flex: 1 }}>
+    <LinearGradient colors={[route.params.scene ? '#151320' : '#422b40', '#1e192c', '#13101f']} style={{ flex: 1 }}>
+      <SceneBackdrop scene={route.params.scene} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[s.page, { paddingTop: Math.max(18, inset.top), paddingBottom: Math.max(14, inset.bottom) }]}>
         <View style={s.bar}>

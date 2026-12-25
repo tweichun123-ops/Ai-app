@@ -113,9 +113,10 @@ def practice(state, body):
     if fix or not re.search(r"\b(?:" + prompt["pattern"] + r")\b", normalized):
         return {"matched": False, "fix": fix}
     # A retry or a review of an earlier line never advances another step.
-    if saved["completed"] == index:
+    first = saved["completed"] == index
+    if first:
         saved["completed"] += 1
         if saved["completed"] == len(trip["lines"]):
             branch = int(trip["branch"] in normalized.split())
             saved.update(ending=branch, at=now_iso())
-    return {"matched": True}
+    return {"matched": True, "first": first}

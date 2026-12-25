@@ -70,7 +70,7 @@ Character 按 418 × 627 的人像坐标和 627 × 627 的服装坐标绘制。�
 | --- | --- | --- |
 | POST | start | 恢复当前会话，offsetMinutes 传设备相对 UTC 的分钟数，决定每日问候时间 |
 | GET | session | 读取当前会话 |
-| POST | journey | 带 sessionId 获取 trips。另传 trip、从 0 开始的 step 及 1 至 240 字的 text 可练习，返回 exercise.matched 和可选 fix |
+| POST | journey | 带 sessionId 获取 trips 和 growth。另传 trip、从 0 开始的 step 及 1 至 240 字的 text 可练习，返回 exercise.matched 和可选 fix |
 | POST | messages | 发送 text，最多 1000 字。clientId 用于最近 40 轮内重试去重，useModel 指定是否调用模型 |
 | POST | remember | 保存最多 160 字的 text，传 memoryId 时编辑 |
 | POST | forget | 删除指定 memoryId |
@@ -84,3 +84,17 @@ Character 按 418 × 627 的人像坐标和 627 × 627 的服装坐标绘制。�
 
 
 聊天返回 prefs、welcome 和按时间倒序的 timeline。通话复用同一份会话、记忆、心情、纠错、亲密度与模型选项。通话接口详见[后端说明](../backend/user-data-structure.md)第 9 节。
+
+## 旅程与角色状态
+
+在 POST `chat/journey` 的请求体中带上当前 sessionId。growth 返回 day、hero、rows、dates、scene 和共同成长阶段。学习练习仍使用 trip、step 和 text，exercise.first 表示首次通过，exercise.reviewed 表示本次计入复习。系统语音先转成可编辑的文字。聊天和会话的响应也带 scene。
+
+额外操作带上 hero 字段，值为 growth.hero.code，防止角色切换后写错进度。
+
+| action | 其他入参 | 行为 |
+| --- | --- | --- |
+| accompany | day 取 growth.day，option 为 0、1 或 2 | 当前角色每日一次，同一选择重发不重复计分 |
+| choose | scene 为 tokyo、paris 或 coast，stage 和 option 从 0 开始 | 第 2 次选择还要带上 path，即第一次选中的序号。冲突或跳步返回 400，重新加载再继续 |
+| theme | scene 为已解锁场景 ID 或 null | 切换背景或恢复默认 |
+
+练习状态保存在账号的 practice 中。heroes 按 avatar_code 保存陪伴天数、最近一天的选择、特质累计、手记解锁时间、约会分支和场景。新版本读取旧进度时无须清库。模拟 30 天陪伴、重复提交和跨角色切换的测试在 backend/test_demo.py。

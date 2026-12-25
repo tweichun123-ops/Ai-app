@@ -1,5 +1,5 @@
 import type { Registration, RemoteStatus } from './invites';
-import type { ChatAction, Conversation, Journey, VoiceTurn } from '../types/chat';
+import type { ChatAction, Conversation, GrowthAction, Journey, VoiceTurn } from '../types/chat';
 import { Platform } from 'react-native';
 import { CustomizationProfile } from '../types/customization';
 
@@ -82,7 +82,7 @@ export function userApi(login: Login, onExpired: () => void) {
       });
     },
     chat: (action: ChatAction, data: object = {}) => call<Conversation>('chat/' + action, data),
-    journey: (sessionId: string, answer?: { trip: string; step: number; text: string }) =>
+    journey: (sessionId: string, answer?: GrowthAction) =>
       call<Journey>('chat/journey', { sessionId, ...answer }),
     connect: (sessionId: string) => call<{ sessionId: string }>('call/start', { sessionId }),
     turn: (sessionId: string, clientId: string, transcript: string, useModel: boolean) =>

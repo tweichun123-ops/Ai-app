@@ -8,7 +8,8 @@ import { errorText } from '../services/api';
 import { listen, read } from '../services/voice';
 import { articulation, Mouth } from '../services/articulation';
 import { useAccount } from '../services/session';
-import { Trip } from '../types/chat';
+import { DateList, GrowthHeader, HisStory, Section, Story, StudyPanel } from '../components/GrowthPanels';
+import { Growth, StoryAction, SceneKey, Trip } from '../types/chat';
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Journey'>;
@@ -19,6 +20,11 @@ export function JourneyScreen({ navigation, route }: Props) {
   const { chatId, outfit } = route.params;
   const insets = useSafeAreaInsets();
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [growth, setGrowth] = useState<Growth>();
+  const [section, setSection] = useState<Section>('他的成长');
+  const [dateKey, setDateKey] = useState<SceneKey>();
+  const [notice, setNotice] = useState('');
+  const date = growth?.dates.find(d => d.key === dateKey);
   const [selected, select] = useState(-1);
   const [step, setStep] = useState(0);
   const [answer, setAnswer] = useState('');
@@ -47,15 +53,29 @@ export function JourneyScreen({ navigation, route }: Props) {
     let active = true;
     setBusy(true);
     setProblem('');
-    api.journey(chatId).then(data => { if (active) setTrips(data.trips); })
+    api.journey(chatId).then(data => { if (active) { setTrips(data.trips); setGrowth(data.growth); } })
       .catch(e => { if (active) setProblem(errorText(e)); })
       .finally(() => { if (active) setBusy(false); });
     const sub = AppState.addEventListener('change', state => { if (state === 'background') quiet(); });
     return () => { active = false; sub.remove(); stop.current(); };
   }, [api, chatId, attempt]);
 
+  useEffect(() => {
+    if (!growth) return;
+    // Refresh the server day when the app stays open overnight, including after sleep.
+    const check = () => {
+      const beijing = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+      if (growth.day !== beijing && !lock.current && !busy) setAttempt(n => n + 1);
+    };
+    const timer = setInterval(check, 60000);
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') check(); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, [growth, busy]);
+
   function move(index: number, next = 0) {
     quiet();
+    setDateKey(undefined);
+    setNotice('');
     select(index);
     setStep(next);
     setHint(false);
@@ -63,6 +83,32 @@ export function JourneyScreen({ navigation, route }: Props) {
     setFeedback('');
     setProblem('');
     scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  function change(next: Section) {
+    move(-1);
+    setSection(next);
+  }
+
+  async function act(action: StoryAction) {
+    if (lock.current || !growth) return;
+    lock.current = true;
+    quiet();
+    setBusy(true);
+    setNotice('');
+    setProblem('');
+    try {
+      const data = await api.journey(chatId, { ...action, hero: growth.hero.code });
+      setTrips(data.trips);
+      setGrowth(data.growth);
+      if (action.action === 'accompany') {
+        setNotice(growth.hero.traits[action.option].name + ' +1  ·  今天的选择已保存');
+      } else if (action.action === 'theme') {
+        setNotice(action.scene ? '聊天和语音通话已换上新场景。' : '已恢复默认场景。');
+      }
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    } catch (e) { setProblem(errorText(e)); }
+    finally { setBusy(false); lock.current = false; }
   }
 
   function speak(text: string) {
@@ -99,10 +145,15 @@ export function JourneyScreen({ navigation, route }: Props) {
     setBusy(true);
     setProblem('');
     try {
-      const { trips: next, exercise } = await api.journey(chatId, { trip: trip.key, step, text: answer.trim() });
+      const { trips: next, exercise, growth: progress } = await api.journey(chatId, { trip: trip.key, step, text: answer.trim() });
       setTrips(next);
+      setGrowth(progress);
       if (exercise.matched) {
-        move(selected, step + 1);
+        if (section === '英语进度') {
+          move(-1);
+          setNotice(exercise.reviewed ? '复习通过，已记录这一轮。' :
+            exercise.first ? '新表达已通过，明天再来复习吧。' : '练习通过，本次不重复计入复习轮次。');
+        } else move(selected, step + 1);
       } else {
         setHint(true);
         setFeedback(exercise.fix ? exercise.fix.corrected + '  ·  ' + exercise.fix.reason :
@@ -117,30 +168,48 @@ export function JourneyScreen({ navigation, route }: Props) {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[s.frame, { paddingTop: Math.max(20, insets.top), paddingBottom: insets.bottom + 12 }]}>
         <View style={s.row}>
-          <Pressable hitSlop={8} disabled={busy && !!trip} onPress={() => trip ? move(-1) : navigation.goBack()}>
-            <Text style={s.link}>{trip ? '← 全部旅程' : '← 聊天'}</Text>
+          <Pressable hitSlop={8} disabled={busy && !!growth} onPress={() => trip || date ? move(-1) : navigation.goBack()}>
+            <Text style={s.link}>{date ? '← 专属约会' : trip ? (section === '英语进度' ? '← 英语进度' : '← 全部旅程') : '← 聊天'}</Text>
           </Pressable>
-          <Text style={s.mini}>{total ? '已练 ' + done + ' / ' + total + ' 句' : '双人旅程'}</Text>
+          <Text style={s.mini}>{total ? '已通过 ' + done + ' / ' + total + ' 句' : '双人旅程'}</Text>
         </View>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={s.list}>
-          {!trip ? <>
-            <Text style={s.kicker}>N E X I S   ✦   英语同行</Text>
-            <Text style={s.title}>今天，一起去哪儿？</Text>
-            <Text style={s.note}>选一段故事，用三句英语决定结局。随时可以回来接着练。</Text>
-            {trips.map((item, i) => (
-              <Pressable key={item.key} onPress={() => move(i, item.completed)}>
-                <LinearGradient colors={[tones[i], '#2c243d']} style={s.card}>
-                  <View style={s.row}>
-                    <Text style={s.kicker}>0{i + 1}   /   {item.card ? '已收藏纪念卡' : item.completed + ' / ' + item.lines.length}</Text>
-                    <Text style={s.link}>{item.card ? '看卡片' : item.completed ? '继续' : '出发'}  ›</Text>
-                  </View>
-                  <Text style={s.heading}>{item.title}</Text>
-                  <Text style={s.note}>{item.skill}</Text>
-                  <View style={s.track}>{item.lines.map((l, n) => <View key={l.task} style={[s.bar, n < item.completed && s.filled]} />)}</View>
-                </LinearGradient>
-              </Pressable>
-            ))}
-            <Text style={s.mini}>记录练习进度和首张纪念卡，不影响亲密度。练习答案不会写入聊天或记忆本。</Text>
+          {!!notice && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
+          {date && growth ? <>
+            <Story scene={date} active={date.key === growth.scene} busy={busy}
+              playing={audio === 'speaker'} speak={speak} act={act}>
+              <View style={{ width: 64, height: 78, borderRadius: 16, overflow: 'hidden' }}>
+                <Character profile={profile!} outfit={outfit} mouth={mouth} mood="happy" />
+              </View>
+            </Story>
+            {!!date.card && <Pressable style={s.next} onPress={() => move(-1)}><Text style={s.dark}>查看约会地图</Text></Pressable>}
+          </> : !trip ? <>
+            {growth && <GrowthHeader growth={growth} section={section} change={change} />}
+            {growth && section === '他的成长' && <HisStory growth={growth} act={act} busy={busy}
+              playing={audio === 'speaker'} speak={speak} dates={() => change('专属约会')}>
+              <View style={{ width: '40%', aspectRatio: 0.77, borderRadius: 15, overflow: 'hidden' }}>
+                <Character profile={profile!} outfit={outfit} mouth={mouth} mood={growth.hero.reply ? 'happy' : null} />
+              </View>
+            </HisStory>}
+            {growth && section === '英语进度' && <StudyPanel growth={growth} trips={trips} start={move} />}
+            {growth && section === '专属约会' && <DateList growth={growth} open={key => { move(-1); setDateKey(key); }} />}
+            {growth && section === '双人旅程' && <>
+              <Text style={s.note}>选一段故事，用三句英语决定结局。随时可以回来接着练。</Text>
+              {trips.map((item, i) => (
+                <Pressable key={item.key} onPress={() => move(i, item.completed)}>
+                  <LinearGradient colors={[tones[i], '#2c243d']} style={s.card}>
+                    <View style={s.row}>
+                      <Text style={s.kicker}>0{i + 1}   /   {item.card ? '已收藏纪念卡' : item.completed + ' / ' + item.lines.length}</Text>
+                      <Text style={s.link}>{item.card ? '看卡片' : item.completed ? '继续' : '出发'}  ›</Text>
+                    </View>
+                    <Text style={s.heading}>{item.title}</Text>
+                    <Text style={s.note}>{item.skill}</Text>
+                    <View style={s.track}>{item.lines.map((l, n) => <View key={l.task} style={[s.bar, n < item.completed && s.filled]} />)}</View>
+                  </LinearGradient>
+                </Pressable>
+              ))}
+              <Text style={s.mini}>记录练习进度和首张纪念卡，不影响亲密度。练习答案不会写入聊天或记忆本。</Text>
+            </>}
             {busy && <Text style={s.note}>正在翻开旅程…</Text>}
           </> : <>
             <Text style={s.kicker}>{trip.title}   ✦   {line ? (step + 1) + ' / ' + trip.lines.length : '共同回忆'}</Text>
@@ -180,7 +249,8 @@ export function JourneyScreen({ navigation, route }: Props) {
               <Text style={s.note}>{trip.card[2]}</Text>
               <Pressable onPress={() => speak(trip.card![1])}><Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档读卡片'}</Text></Pressable>
               <Text style={s.success}>已存入共同回忆 · {trip.skill}</Text>
-              <Pressable style={s.next} onPress={() => move(-1)}><Text style={s.dark}>挑选下一段旅程</Text></Pressable>
+              <Pressable style={s.next} onPress={() => change('专属约会')}><Text style={s.dark}>去看专属约会</Text></Pressable>
+              <Pressable onPress={() => move(-1)}><Text style={s.link}>挑选下一段旅程</Text></Pressable>
               <Pressable onPress={() => move(selected, 0)}><Text style={s.link}>再练三句 · 保留第一次的卡片</Text></Pressable>
             </>}
           </>}
