@@ -175,6 +175,8 @@ class DemoTest(unittest.TestCase):
         for store in (app.USERS_BY_PHONE, app.USERS_BY_ID, app.CODES_BY_PHONE,
                       app.SESSIONS_BY_ID, app.USER_WORN_ITEM_BY_USER):
             store.clear()
+        self.assertEqual(self.chat("session")["companion"]["worn"], "suit_midnight_date")
+        self.request(self.user + "/logout", {})
         self.chat("session", status=401)
         login = self.login()
         self.assertEqual(self.user, user)
@@ -447,6 +449,10 @@ class DemoTest(unittest.TestCase):
             self.assertEqual(preview["avatarCode"], "gentle_researcher")
             self.assertEqual(preview["renderEngine"], "nexis-layers-v1")
             self.assertEqual(self.chat("session")["companion"]["worn"], worn)
+            if not item["isOwned"]:
+                self.request(url + "wear", change, 402)
+                app.economy.award(self.user.split("/")[-1], item["heartCost"], "test_unlock", item["itemCode"])
+                self.request(url + "unlock", change)
             self.request(url + "wear", change)
             worn = change["itemCode"]
             self.assertEqual(self.chat("session")["companion"]["worn"], worn)

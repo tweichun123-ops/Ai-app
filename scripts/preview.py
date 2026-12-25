@@ -2,7 +2,7 @@
 from contextlib import nullcontext
 from functools import partial
 from local_ai import local_ai
-from http.server import HTTPServer, SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import shutil
@@ -33,7 +33,7 @@ def main():
     subprocess.run([npm, "run", "export:web", "--", "--max-workers", "3"], cwd=MOBILE, check=True)
     static = partial(SimpleHTTPRequestHandler, directory=str(MOBILE / "dist"))
     model = local_ai(npm) if "--local-ai" in sys.argv else nullcontext()
-    with model, HTTPServer(("127.0.0.1", 8000), JsonHandler) as api, \
+    with model, ThreadingHTTPServer(("127.0.0.1", 8000), JsonHandler) as api, \
             ThreadingHTTPServer(("127.0.0.1", 8081), static) as web:
         worker = push.start_worker()
         Thread(target=api.serve_forever, daemon=True).start()

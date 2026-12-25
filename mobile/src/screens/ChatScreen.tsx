@@ -1,5 +1,8 @@
 import { Reminders } from '../components/Reminders';
-import { watch } from '../services/notifications';
+import { GrowthModalContent } from '../components/GrowthModal';
+import { HeartPoints } from '../components/HeartPoints';
+import { current as currentReminder, watch } from '../services/notifications';
+import { getFlag, setFlag } from '../services/persist';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   AppState, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet,
@@ -17,7 +20,7 @@ import { ChatAction, ChatMessage, Conversation, Memory, Mood, moods } from '../t
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
-type Panel = 'memory' | 'bond' | 'settings' | 'timeline' | 'mood' | 'portrait';
+type Panel = 'memory' | 'bond' | 'settings' | 'timeline' | 'mood' | 'portrait' | 'growth';
 const starters = [
   ['今天的心情', 'I had a long day at work.'],
   ['咖啡馆', 'Can I get an iced latte?'],
@@ -76,7 +79,7 @@ function Bubble({ message: m, remember, practice, saved, pinned, pin, changeMood
 }
 
 export function ChatScreen({ navigation }: Props) {
-  const { api, profile, signOut } = useAccount();
+  const { api, profile, hearts, isVip, experiments, setHeartsBalance, setVipActive, signOut } = useAccount();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [data, setData] = useState<Conversation>();
@@ -90,6 +93,9 @@ export function ChatScreen({ navigation }: Props) {
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState<boolean>();
   const [retry, setRetry] = useState(0);
+  const [hasReminder, setHasReminder] = useState<boolean | null>(null);
+  const [nudgeDismissed, setNudgeDismissed] = useState(() => getFlag('nexis.push_nudge_dismissed') === '1');
+  const nudgeTracked = useRef(false);
   const input = useRef<TextInput>(null);
   const list = useRef<ScrollView>(null);
   const lock = useRef(false);
@@ -99,6 +105,8 @@ export function ChatScreen({ navigation }: Props) {
   const mood = data?.messages[data.messages.length - 2]?.mood;
   const outfit = data?.companion.worn;
   const useModel = !!data?.modelHost && (model ?? data.localModel);
+  const shownHearts = data?.hearts ?? hearts;
+  const shownVip = data?.isVip ?? isVip;
 
   React.useEffect(() => watch(api.owner, () => {
     const active = navigation.getState().routes.slice(-1)[0]?.name;
@@ -110,8 +118,22 @@ export function ChatScreen({ navigation }: Props) {
     let active = true;
     setBusy(true);
     setError('');
+    Promise.all([currentReminder(api.owner).catch(() => null), api.push().catch(() => null)])
+      .then(([localHour, remoteStatus]) => {
+        if (active) setHasReminder(Boolean(localHour || remoteStatus?.hour));
+      });
     api.chat('start', { offsetMinutes: -new Date().getTimezoneOffset() }).then(result => {
-      if (active) setData(result);
+      if (!active) return;
+      setData(result);
+      if (typeof result.hearts === 'number') setHeartsBalance(result.hearts);
+      if (typeof result.isVip === 'boolean') setVipActive(result.isVip);
+      if (result.nudge?.shouldPromptPush && !nudgeDismissed && !nudgeTracked.current) {
+        nudgeTracked.current = true;
+        void api.track('push_prompt_shown', {
+          dueReviews: result.nudge.dueReviews,
+          variant: experiments.contextual_push_nudge || 'control',
+        });
+      }
     }).catch(e => {
       if (active) setError(errorText(e));
     }).finally(() => {
@@ -128,7 +150,7 @@ export function ChatScreen({ navigation }: Props) {
     const clock = setInterval(checkTime, 60000);
     const listener = AppState.addEventListener('change', status => { if (status === 'active') checkTime(); });
     return () => { active = false; clearInterval(clock); listener.remove(); };
-  }, [api, retry]));
+  }, [api, retry, setHeartsBalance, setVipActive, nudgeDismissed, experiments.contextual_push_nudge]));
 
   function open(next?: Panel, text = '', id?: string) {
     if (busy) return;
@@ -204,14 +226,43 @@ export function ChatScreen({ navigation }: Props) {
             <Text numberOfLines={1} style={s.title}>{data?.companion.name || 'Nexis'}</Text>
             <Text style={s.tiny}>{engine} · 设置</Text>
           </Pressable>
+          <Pressable onPress={() => navigation.navigate('Subscription')} style={s.vipChip}>
+            <Text style={s.vipChipText}>{shownVip ? 'VIP ✓' : 'VIP'}</Text>
+          </Pressable>
+          <Link label="邀请/增长" disabled={busy || !data} onPress={() => open('growth')} />
           <Link label="衣橱" disabled={busy} onPress={() => navigation.navigate('Wardrobe')} />
           <Link label="记忆本" disabled={busy || !data} onPress={() => open('memory')} />
+        </View>
+        <View style={s.subStrip}>
+          <Pressable onPress={() => navigation.navigate('Wardrobe')}>
+            <HeartPoints value={shownHearts} />
+          </Pressable>
+          {!!data?.streak?.current && (
+            <Text style={s.tiny}>连续陪伴 {data.streak.current} 天</Text>
+          )}
+          <View style={{ flex: 1 }} />
+          <Link label={shownVip ? '管理 VIP' : '7 天免费试用'} onPress={() => navigation.navigate('Subscription')} />
         </View>
         {bond && <Pressable style={s.strip} onPress={() => open('bond')}>
           <Text style={s.blush}>♥  Lv.{bond.level}  {bond.label}</Text>
           <View style={s.track}><View style={[s.fill, { width: `${fraction * 100}%` }]} /></View>
           <Text style={s.tiny}>{bond.points}{bond.nextAt ? ' / ' + bond.nextAt : ' 分'}{bond.gain ? '   +' + bond.gain : ''}  ›</Text>
         </Pressable>}
+        {data?.nudge?.shouldPromptPush && hasReminder === false && !nudgeDismissed && (
+          <View style={s.nudgeBanner}>
+            <Text style={[s.tiny, { flex: 1, color: '#f3e5f5' }]}>
+              {data.nudge.dueReviews > 0
+                ? `有 ${data.nudge.dueReviews} 句英语到期啦，开启提醒不再错过复习`
+                : '开启每日提醒，不错过复习与新约会邀请'}
+            </Text>
+            <Pressable onPress={() => open('settings')}>
+              <Text style={s.nudgeAction}>去开启</Text>
+            </Pressable>
+            <Pressable onPress={() => { setNudgeDismissed(true); setFlag('nexis.push_nudge_dismissed', '1'); }}>
+              <Text style={s.tiny}>暂不</Text>
+            </Pressable>
+          </View>
+        )}
         <View style={s.actions}>
           <Pressable style={s.call} disabled={busy || !data} onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel, scene: data.scene, outfit: data.companion.worn })}>
             <Text style={s.callLabel}>语音通话</Text>
@@ -284,11 +335,12 @@ export function ChatScreen({ navigation }: Props) {
         <KeyboardAvoidingView style={s.scrim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={[s.sheet, { paddingBottom: insets.bottom + 20 }]}>
             <View style={s.row}>
-              <Text style={[s.heading, { flex: 1 }]}>{panel && ({ memory: '记忆本', bond: '我们的默契', settings: '聊天设置', timeline: '共同回忆', mood: '这句话的心情', portrait: data?.companion.name || '角色立绘' })[panel]}</Text>
+              <Text style={[s.heading, { flex: 1 }]}>{panel && ({ memory: '记忆本', bond: '我们的默契', settings: '聊天设置', timeline: '共同回忆', mood: '这句话的心情', portrait: data?.companion.name || '角色立绘', growth: '邀请与增长中心' })[panel]}</Text>
               <Link label="完成" disabled={busy} onPress={() => open()} />
             </View>
             {warning}
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
+              {panel === 'growth' && <GrowthModalContent onChanged={() => setRetry(n => n + 1)} />}
               {panel === 'portrait' && <View style={s.gallery}><Character profile={profile!} outfit={outfit} mood={mood} /></View>}
               {panel === 'timeline' && data && <Timeline events={data.timeline} disabled={busy}
                 remove={messageId => act('unpin', { messageId })} />}
@@ -327,7 +379,7 @@ export function ChatScreen({ navigation }: Props) {
                 {bond.nextAt && <Text style={s.blush}>下一级解锁「{topics[bond.level - 1][0]}」话题</Text>}
                 <Text style={s.note}>初识 0 · 熟悉 10 · 默契 30 · 知心 80 · 挚友 180</Text>
                 <Text style={s.note}>双人旅程 · 已练 {data?.practiced} 句。旅程进度和亲密度分开记录，答错不扣分。</Text>
-                <Text style={s.tiny}>每天北京时间零点重置当日额度，总分保留。</Text>
+                <Text style={s.tiny}>每天按设备本地日期重置当日额度，总分保留。</Text>
               </>}
               {panel === 'settings' && <>
                 <Text style={s.blush}>{engine}</Text>
@@ -361,11 +413,17 @@ export function ChatScreen({ navigation }: Props) {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#151320' },
   frame: { flex: 1, width: '100%', maxWidth: 700, alignSelf: 'center', paddingHorizontal: 16 },
-  header: { flexDirection: 'row', gap: 14, alignItems: 'center', paddingVertical: 8 },
+  header: { flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 8, flexWrap: 'wrap' },
   avatar: { width: 46, height: 46, borderRadius: 23, overflow: 'hidden' },
   title: { color: '#fff5ee', fontSize: 17, fontWeight: '700', marginBottom: 3 },
   tiny: { color: '#b9aec9', fontSize: 12, lineHeight: 18 },
-  link: { color: '#ffb8bf', fontSize: 14, fontWeight: '600', paddingVertical: 8 },
+  link: { color: '#ffb8bf', fontSize: 13, fontWeight: '600', paddingVertical: 8 },
+  vipChip: { backgroundColor: '#5c2d4a', borderWidth: 1, borderColor: '#ff9baf', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  vipChipText: { color: '#ffd9dc', fontSize: 11, fontWeight: '700' },
+  subStrip: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
+  nudgeBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#3a223b', borderWidth: 1, borderColor: '#ff9baf55',
+    borderRadius: 14, paddingVertical: 8, paddingHorizontal: 12, marginTop: 6 },
+  nudgeAction: { color: '#a6e7cd', fontSize: 12, fontWeight: '700' },
   dim: { opacity: 0.48 },
   strip: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#282237',
     borderRadius: 15, paddingVertical: 11, paddingHorizontal: 14, marginTop: 6 },
