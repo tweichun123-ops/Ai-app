@@ -13,12 +13,11 @@ export function Portrait({ profile, outfit }: { profile: CustomizationProfile; o
   const coat = !outfit ? '#85465c' : sweater ? '#fff2dd' : suit ? '#343252' : denim ? '#416692' : '#292636';
   const glasses = template === 'gentle_researcher' || template === 'us_executive';
   const swept = template === 'us_executive' || template === 'sunny_athlete';
-  const sky = suit ? '#9d93bd' : denim ? '#97bdd9' : '#f1b8ae';
+  const sky = suit ? '#D8DCE3' : denim ? '#D7E2E6' : '#EAE2D8';
   return (
     <Svg width="100%" height="100%" viewBox="0 0 240 312" preserveAspectRatio="xMidYMid slice">
       <Rect width="240" height="312" fill={sky} />
-      <Circle cx="120" cy="152" r="104" fill="#fff0d7" opacity={0.54} />
-      <Path fill="#fff8ed" d="M185 27l3 9 9 3-9 3-3 9-3-9-9-3 9-3zM27 163l2 7 7 2-7 2-2 7-2-7-7-2 7-2zM209 180l2 8 8 2-8 2-2 8-2-8-8-2 8-2z" />
+      <Circle cx="120" cy="152" r="104" fill="#FAF6F0" opacity={0.55} />
       <Path fill="#e8a08b" d="M91 159h57l4 50 30 16-62 65-62-65 30-16z" />
       <Path fill="#ffccb1" d="M90 181l34 21 26-21 3 29 18 14-51 47-49-47 17-14z" />
       <G transform={`translate(120 0) scale(${width} 1) translate(-120 0)`}>

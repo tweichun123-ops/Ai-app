@@ -2,19 +2,26 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Character } from '../components/Character';
 import { SceneBackdrop } from '../components/Scenery';
 import { useAccount } from '../services/session';
 import { articulation, Mouth } from '../services/articulation';
 import { listen, read } from '../services/voice';
 import { errorText } from '../services/api';
+import { colors, radius, shadows } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { moods, VoiceTurn } from '../types/chat';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VoiceCall'>;
-const phases = { idle: '准备接通', joining: '正在接通', listening: '正在听', waiting: '正在回复',
-  speaking: '正在朗读', paused: '麦克风已关闭', leaving: '通话已结束' };
+const phases = {
+  idle: '准备接通',
+  joining: '正在接通',
+  listening: '正在听',
+  waiting: '正在回复',
+  speaking: '正在朗读',
+  paused: '麦克风已关闭',
+  leaving: '通话已结束',
+};
 type Phase = keyof typeof phases;
 const stylesByVoice = { kr_soft: [1, 0.9], jp_cool: [1, 1], en_deep: [0.8, 0.93] };
 
@@ -179,13 +186,13 @@ export function VoiceCallScreen({ route, navigation }: Props) {
   const live = phase !== 'idle' && phase !== 'joining' && phase !== 'leaving';
   const clock = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
   return (
-    <LinearGradient colors={[route.params.scene ? '#151320' : '#422b40', '#1e192c', '#13101f']} style={{ flex: 1 }}>
+    <View style={s.root}>
       <SceneBackdrop scene={route.params.scene} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[s.page, { paddingTop: Math.max(18, inset.top), paddingBottom: Math.max(14, inset.bottom) }]}>
         <View style={s.bar}>
           <Text style={s.title}>语音通话</Text>
-          <Text style={s.meta}>{lang}  ·  {clock}</Text>
+          <Text style={s.meta}>{lang} · {clock}</Text>
         </View>
         <ScrollView contentContainerStyle={s.thread} keyboardShouldPersistTaps="handled">
           <View style={s.art}><Character profile={profile!} outfit={route.params.outfit}
@@ -196,7 +203,7 @@ export function VoiceCallScreen({ route, navigation }: Props) {
           </Text>}
           {!!partial && <Text style={s.subtitle}>{partial}</Text>}
           {turn && !partial && <View style={s.box}>
-            <Text style={s.meta}>你{turn.mood ? '  ·  可能' + moods[turn.mood] : ''}</Text>
+            <Text style={s.meta}>你{turn.mood ? ' · 可能' + moods[turn.mood] : ''}</Text>
             <Text style={s.note}>{turn.userTranscript}</Text>
             {!!turn.correction && <Text style={s.correct}>建议说  {turn.correction.corrected}</Text>}
             <Text style={s.subtitle}>{turn.assistantReply}</Text>
@@ -206,13 +213,15 @@ export function VoiceCallScreen({ route, navigation }: Props) {
           {!!error && <Text style={s.problem}>{error}</Text>}
         </ScrollView>
         {live && typing && <View style={s.bar}>
-          <TextInput style={s.input} placeholder="输入一句话…" placeholderTextColor="#aea1bb" maxLength={1000}
+          <TextInput style={s.input} placeholder="输入一句话…" placeholderTextColor={colors.inkMuted} maxLength={1000}
             value={draft} editable={phase === 'paused'} onChangeText={setDraft} />
-          <Pressable disabled={!draft.trim() || phase !== 'paused'} onPress={() => submit(draft, false)}><Text style={s.phase}>发送</Text></Pressable>
+          <Pressable disabled={!draft.trim() || phase !== 'paused'} onPress={() => submit(draft, false)}>
+            <Text style={s.phase}>发送</Text>
+          </Pressable>
         </View>}
         {phase === 'idle' && <>
-          <Pressable style={s.primary} onPress={() => connect(true)}><Text style={s.dark}>接通并说话</Text></Pressable>
-          <Pressable onPress={() => connect(false)}><Text style={s.control}>仅打字，听回复</Text></Pressable>
+          <Pressable style={s.primary} onPress={() => connect(true)}><Text style={s.primaryText}>接通并说话</Text></Pressable>
+          <Pressable onPress={() => connect(false)}><Text style={s.controlLink}>仅打字，听回复</Text></Pressable>
         </>}
         {live && phase !== 'waiting' && <View style={s.bar}>
           {phase === 'paused' ? (
@@ -227,27 +236,29 @@ export function VoiceCallScreen({ route, navigation }: Props) {
           <Text style={s.end}>{live ? '挂断' : '返回聊天'}</Text>
         </Pressable>
       </KeyboardAvoidingView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
   page: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 540, paddingHorizontal: 22, gap: 10 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  title: { fontSize: 20, fontWeight: '700', color: '#fff4ed' },
-  meta: { color: '#d7bdce', fontSize: 13 },
+  title: { fontSize: 19, fontWeight: '600', color: colors.ink },
+  meta: { color: colors.inkMuted, fontSize: 13 },
   thread: { paddingVertical: 12, alignItems: 'center', gap: 14 },
-  art: { width: '64%', maxWidth: 228, aspectRatio: 0.77, borderRadius: 28, overflow: 'hidden' },
-  phase: { fontSize: 16, color: '#ffbdbe', fontWeight: '700', paddingVertical: 6 },
-  box: { backgroundColor: '#30293f', borderRadius: 20, padding: 14, gap: 8, alignSelf: 'stretch' },
-  subtitle: { color: '#fff9f2', fontWeight: '600', fontSize: 17, lineHeight: 25 },
-  note: { color: '#ddd2e7', fontSize: 15, lineHeight: 23 },
-  correct: { color: '#a6dfd3', fontSize: 14 },
-  problem: { color: '#ffb0be', lineHeight: 21 },
-  input: { color: 'white', fontSize: 16, flex: 1, backgroundColor: '#30283f', padding: 12, borderRadius: 15 },
-  button: { flex: 1, backgroundColor: '#352d45', borderRadius: 20 },
-  control: { color: '#ffefec', textAlign: 'center', paddingVertical: 14, fontWeight: '600' },
-  primary: { backgroundColor: '#ffb0b7', borderRadius: 25, padding: 15 },
-  dark: { color: '#341e2b', fontWeight: '700', fontSize: 16, textAlign: 'center' },
-  end: { color: '#ff98a3', fontSize: 16, textAlign: 'center', fontWeight: '700', paddingVertical: 11 },
+  art: { width: '62%', maxWidth: 228, aspectRatio: 0.77, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.portraitBg, borderWidth: 1, borderColor: colors.border, ...shadows.soft },
+  phase: { fontSize: 15, color: colors.primaryText, fontWeight: '600', paddingVertical: 6 },
+  box: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 14, gap: 8, alignSelf: 'stretch', ...shadows.soft },
+  subtitle: { color: colors.ink, fontWeight: '600', fontSize: 16, lineHeight: 24 },
+  note: { color: colors.inkSecondary, fontSize: 14, lineHeight: 22 },
+  correct: { color: colors.primaryText, fontSize: 13, fontWeight: '600' },
+  problem: { color: colors.danger, fontSize: 13, lineHeight: 20 },
+  input: { color: colors.ink, fontSize: 15, flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, padding: 12, borderRadius: radius.md },
+  button: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md },
+  control: { color: colors.ink, textAlign: 'center', paddingVertical: 12, fontWeight: '500', fontSize: 14 },
+  controlLink: { color: colors.primaryText, textAlign: 'center', paddingVertical: 10, fontWeight: '500', fontSize: 14 },
+  primary: { backgroundColor: colors.primary, borderRadius: radius.md, padding: 14 },
+  primaryText: { color: colors.inkInverse, fontWeight: '600', fontSize: 15, textAlign: 'center' },
+  end: { color: colors.danger, fontSize: 15, textAlign: 'center', fontWeight: '600', paddingVertical: 10 },
 });

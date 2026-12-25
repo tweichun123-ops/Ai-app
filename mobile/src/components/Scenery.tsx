@@ -20,7 +20,7 @@ export function SceneBackdrop({ scene }: { scene?: SceneKey | null }) {
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, width: '100%', alignItems: 'center' }}>
       <View style={{ width: '100%', maxWidth: 720 }}>
         <Scenery scene={scene} />
-        <LinearGradient colors={['#151320bd', '#15132099', '#151320']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['rgba(248,246,242,0.45)', 'rgba(248,246,242,0.86)', '#F8F6F2']} style={StyleSheet.absoluteFill} />
       </View>
     </View>
   );

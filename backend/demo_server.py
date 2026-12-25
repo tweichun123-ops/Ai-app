@@ -150,7 +150,7 @@ VIP_PLANS = economy.VIP_PLANS
 CLOSET_ITEMS = [
     {
         "itemCode": "suit_midnight_date",
-        "name": "午夜约会西装",
+        "name": "深蓝剪裁西装",
         "rarity": "SSR",
         "tab": "all",
         "heartCost": 0,
@@ -158,7 +158,7 @@ CLOSET_ITEMS = [
     },
     {
         "itemCode": "sweater_first_snow",
-        "name": "初雪告白毛衣",
+        "name": "燕麦色针织毛衣",
         "rarity": "Rare",
         "tab": "rare",
         "heartCost": 299,
@@ -166,7 +166,7 @@ CLOSET_ITEMS = [
     },
     {
         "itemCode": "shirt_ceo_black",
-        "name": "霸总黑衬衫",
+        "name": "极简黑衬衫",
         "rarity": "Common",
         "tab": "free",
         "heartCost": 150,
@@ -174,7 +174,7 @@ CLOSET_ITEMS = [
     },
     {
         "itemCode": "jacket_star_denim",
-        "name": "星光摇滚夹克",
+        "name": "水洗牛仔夹克",
         "rarity": "SSR",
         "tab": "weekly_new",
         "heartCost": 520,
@@ -1360,7 +1360,7 @@ class JsonHandler(BaseHTTPRequestHandler):
                     "subscription": economy.subscription_status(user.user_id),
                     "vipValueAnchor": analytics.variant(user.user_id, "vip_value_anchor"),
                     "hearts": economy.wallet_summary(user.user_id)["hearts"],
-                    "cta": "立即开启心动时刻",
+                    "cta": "确认开通会员",
                 }
             },
         )
