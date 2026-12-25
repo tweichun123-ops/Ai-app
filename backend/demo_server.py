@@ -418,6 +418,8 @@ class JsonHandler(BaseHTTPRequestHandler):
                 return self.handle_guest_login()
             if path == "/api/auth/refresh":
                 return self.handle_refresh_session()
+            if path == "/api/growth/public-events":
+                return self.handle_public_growth_events()
             return self._route_user(path, {
                 "bind-phone": self.handle_bind_phone,
                 "appearance-customization": self.handle_customize_appearance,
@@ -593,7 +595,15 @@ class JsonHandler(BaseHTTPRequestHandler):
                 referral_applied = True
             except ValueError:
                 pass
-        analytics.track("auth_login_success", user_id=user.user_id, props={"isNewUser": is_new_user})
+        anonymous_id = analytics.normalize_anonymous_id(body.get("anonymousId"))
+        channel = analytics.normalize_channel(body.get("channel"), has_invite=bool(invite_code))
+        utm_campaign = str(body.get("utmCampaign", "")).strip()[:40] or None
+        if anonymous_id:
+            analytics.link_anonymous_events(anonymous_id, user.user_id)
+        login_props = {"isNewUser": is_new_user, "channel": channel}
+        if utm_campaign:
+            login_props["utmCampaign"] = utm_campaign
+        analytics.track("auth_login_success", user_id=user.user_id, anonymous_id=anonymous_id, props=login_props)
 
         session = self._issue_session(user.user_id)
 
@@ -669,9 +679,26 @@ class JsonHandler(BaseHTTPRequestHandler):
             except ValueError:
                 pass
 
-        analytics.track("auth_guest_start", user_id=user.user_id, props={"quickStart": quick_start})
+        anonymous_id = analytics.normalize_anonymous_id(body.get("anonymousId"))
+        channel = analytics.normalize_channel(body.get("channel"), has_invite=bool(invite_code))
+        utm_campaign = str(body.get("utmCampaign", "")).strip()[:40] or None
+        if anonymous_id:
+            analytics.link_anonymous_events(anonymous_id, user.user_id)
+
+        guest_props = {"quickStart": quick_start, "channel": channel}
         if quick_start:
-            analytics.track("onboarding_quick_start", user_id=user.user_id, props={"source": "guest"})
+            guest_props["language"] = lang
+            guest_props["avatarCode"] = avatar_code
+        if utm_campaign:
+            guest_props["utmCampaign"] = utm_campaign
+        analytics.track("auth_guest_start", user_id=user.user_id, anonymous_id=anonymous_id, props=guest_props)
+        if quick_start:
+            analytics.track(
+                "onboarding_quick_start",
+                user_id=user.user_id,
+                anonymous_id=anonymous_id,
+                props={"source": "guest", "language": lang, "avatarCode": avatar_code, "channel": channel},
+            )
 
         session = self._issue_session(user.user_id)
         self._send(
@@ -760,6 +787,27 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "checkin": economy.checkin_status(user.user_id, day),
             }
         })
+
+    def handle_public_growth_events(self):
+        body = self._read_json()
+        anonymous_id = str(body.get("anonymousId", "")).strip()
+        raw_events = body.get("events")
+        if raw_events is None and "name" in body:
+            raw_events = [{"name": body.get("name"), "props": body.get("props")}]
+        if not isinstance(raw_events, list) or not (1 <= len(raw_events) <= 10):
+            return self._send(400, {"message": "events 必须是长度 1 到 10 的数组"})
+        accepted = 0
+        try:
+            for item in raw_events:
+                if not isinstance(item, dict):
+                    continue
+                analytics.track_public(item.get("name", ""), anonymous_id, item.get("props"))
+                accepted += 1
+        except analytics.RateLimitError as error:
+            return self._send(429, {"message": str(error)})
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        self._send(200, {"data": {"accepted": accepted}})
 
     def handle_growth_events(self, path: str):
         user, _session = self._require_user_auth(path)

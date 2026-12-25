@@ -353,6 +353,68 @@ export function GrowthModalContent({
               </View>
             ))}
           </View>
+          {dashboard.multilingual && (
+            <View style={s.box}>
+              <Text style={s.heading}>三语学习分布</Text>
+              {(['en-US', 'ja-JP', 'ko-KR'] as const).map(code => {
+                const row = dashboard.multilingual![code];
+                const totalAccounts = Math.max(1, dashboard.totals.accounts);
+                const label = code === 'ja-JP' ? '日语' : code === 'ko-KR' ? '韩语' : '英语';
+                return (
+                  <View key={code} style={{ gap: 4 }}>
+                    <View style={s.row}>
+                      <Text style={[s.note, { flex: 1 }]}>{label}</Text>
+                      <Text style={s.tiny}>
+                        账号 {row.accounts} · 练习 {row.practices} 句 · 试听 {row.teasers} 次
+                      </Text>
+                    </View>
+                    <View style={s.barBg}>
+                      <View style={[s.barFill, { width: `${Math.min(100, (row.accounts / totalAccounts) * 100)}%` }]} />
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+          {dashboard.otomeLoops && (
+            <View style={s.box}>
+              <Text style={s.heading}>多邻国 × 乙游留存组件</Text>
+              <Text style={s.note}>
+                落地访客 {dashboard.otomeLoops.landingVisitors} 人（转化 {(dashboard.otomeLoops.landingToSignupRate * 100).toFixed(1)}%） · 开场白试听 {dashboard.otomeLoops.voiceTeasersPlayed} 次
+              </Text>
+              <Text style={s.note}>
+                7 日签到 {dashboard.otomeLoops.checkinsClaimed} 次（{dashboard.otomeLoops.checkinUsers} 人） · 每日宝箱 {dashboard.otomeLoops.questChestsClaimed} 次
+              </Text>
+              <Text style={s.note}>
+                冻结卡兑换 {dashboard.otomeLoops.streakFreezesPurchased} 张 · 海报导出 {dashboard.otomeLoops.postersDownloaded} 次
+              </Text>
+            </View>
+          )}
+          {(Boolean(dashboard.channels?.length) || Boolean(dashboard.heroPopularity?.length)) && (
+            <View style={s.box}>
+              <Text style={s.heading}>获客渠道 &amp; 热门角色 Top 3</Text>
+              {dashboard.channels?.slice(0, 3).map(ch => (
+                <Text key={ch.channel} style={s.tiny}>
+                  渠道「{ch.channel}」 · 落地 {ch.landings} / 注册 {ch.signups}（{(ch.conversionRate * 100).toFixed(1)}%）
+                </Text>
+              ))}
+              {dashboard.heroPopularity?.slice(0, 3).map(h => {
+                const nameMap: Record<string, string> = {
+                  kr_college: '韩系大学生',
+                  jp_senior: '日系温柔学长',
+                  us_executive: '欧美商务精英',
+                  sunny_athlete: '阳光运动型',
+                  artistic_musician: '艺术系音乐人',
+                  gentle_researcher: '理工温柔研究员',
+                };
+                return (
+                  <Text key={h.avatarCode} style={s.tiny}>
+                    角色「{nameMap[h.avatarCode] || h.avatarCode}」 · 试听 {h.teasers} / 注册 {h.signups}
+                  </Text>
+                );
+              })}
+            </View>
+          )}
           <View style={s.box}>
             <Text style={s.heading}>A/B 实验分桶概况</Text>
             {Object.entries(dashboard.experiments).map(([key, bucket]) => (

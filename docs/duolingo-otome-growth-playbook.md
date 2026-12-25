@@ -40,11 +40,29 @@
 2. **多语种到期复习**：「今天有 N 句外语复习到期啦，花一分钟跟我练完这句吧？」
 3. **未赴约的专属约会**：「收到一封新的专属约会邀请，今晚有空一起赴约吗？」
 
-## 3. 核心埋点与增长监测
+## 3. 核心埋点、渠道归因与增长监测
 
-以下新增事件统一接入 `backend/analytics.py`：
+以下新增事件已全部接入 `backend/analytics.py`（登录前事件走匿名接口 `POST /api/growth/public-events`，含白名单与 60 次/分钟限流；登录/试聊时自动将 `anonymous_id` 关联回正式/游客 `user_id`）：
+- `landing_viewed`：落地页曝光（`props: {lang, template, channel, hasInvite}`）
+- `invite_link_landed`：携带邀请码或分享链接访问落地页（`props: {channel, lang, template}`）
+- `hero_preview_selected`：切换 6 位角色展示柜（`props: {template, lang, channel}`）
+- `language_preview_selected`：切换 EN/JA/KO 语种预览（`props: {lang, template, channel}`）
+- `voice_teaser_played`：登录页试听角色 EN/JA/KO 开场白（`props: {lang, template, channel}`，**已上线**）
 - `checkin_claimed`：七日签到领取（`props: {day, kind}`）
 - `daily_quest_chest_claimed`：每日三小目标宝箱开启（`props: {reward}`）
 - `streak_freeze_purchased`：兑换连胜冻结卡（`props: {cost, total}`）
-- `share_poster_downloaded`：Web 端导出 3:4 PNG 海报（`props: {kind}`）
-- `voice_teaser_played`（规划中，待接入匿名设备端上报）：登录页试听角色 EN/JA/KO 开场白（`props: {lang, template}`）
+- `share_poster_downloaded`：Web 端分享或导出 3:4 PNG 海报（`props: {kind, mode}`）
+
+### 3.1 投放与裂变归因参数
+所有小红书 / 抖音 / 好友邀请落地链接支持以下参数（自动预填邀请码、默认角色与学习语种，并写入登录归因）：
+- `?invite=NX...`（或路径 `/invite/NX...`）
+- `?hero=jp_senior` / `?avatar=kr_college`
+- `?lang=en-US|ja-JP|ko-KR`
+- `?utm_source=xiaohongshu|douyin|share_card|referral`（或 `channel`）
+- `?utm_campaign=...`
+
+### 3.2 看板新增维度（`GET /api/users/{user_id}/growth/dashboard`）
+- `multilingual`：EN / JA / KO 的账号数、练习句数、完成数、复习数与开场白试听数
+- `otomeLoops`：落地访客数、落地→注册转化率、试听次数、7 日签到、每日宝箱、冻结卡兑换、海报导出次数
+- `channels`：各获客渠道（如 `xiaohongshu` / `douyin` / `referral`）落地量、注册量与转化率 Top 8
+- `heroPopularity`：各角色预览、试听与注册转化排行 Top 6

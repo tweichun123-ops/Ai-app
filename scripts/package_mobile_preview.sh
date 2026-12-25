@@ -13,7 +13,7 @@ files = [
     "backend/chat.py", "backend/coach.py", "backend/storage.py", "backend/analytics.py", "backend/economy.py",
     "docs/user-growth-plan.md", "docs/duolingo-otome-growth-playbook.md", "scripts/local_ai.py",
     "README.md", "scripts/preview.py", "backend/demo_server.py", "backend/models.py",
-    "backend/test_demo.py", "backend/test_growth.py", "backend/test_multilingual_growth.py", "mobile/README.md", "mobile/App.tsx", "mobile/app.json",
+    "backend/test_demo.py", "backend/test_growth.py", "backend/test_multilingual_growth.py", "backend/test_growth_attribution.py", "mobile/README.md", "mobile/App.tsx", "mobile/app.json",
     "mobile/package.json", "mobile/package-lock.json", "mobile/tsconfig.json",
     "mobile/babel.config.js",
 ]

@@ -219,4 +219,33 @@ export type GrowthDashboard = {
     control: { users: number; conversions: Record<string, number> };
     treatment: { users: number; conversions: Record<string, number> };
   }>;
+  multilingual?: Record<'en-US' | 'ja-JP' | 'ko-KR', {
+    accounts: number;
+    practices: number;
+    completions: number;
+    reviews: number;
+    teasers: number;
+  }>;
+  otomeLoops?: {
+    landingVisitors: number;
+    voiceTeasersPlayed: number;
+    checkinsClaimed: number;
+    checkinUsers: number;
+    questChestsClaimed: number;
+    streakFreezesPurchased: number;
+    postersDownloaded: number;
+    landingToSignupRate: number;
+  };
+  channels?: {
+    channel: string;
+    landings: number;
+    signups: number;
+    conversionRate: number;
+  }[];
+  heroPopularity?: {
+    avatarCode: string;
+    previews: number;
+    teasers: number;
+    signups: number;
+  }[];
 };

@@ -5,7 +5,8 @@ import { GradientButton } from '../components/GradientButton';
 import { Character } from '../components/Character';
 import { read } from '../services/voice';
 import { AvatarTemplate, defaultProfile, LanguageOption } from '../types/customization';
-import { ApiError, errorText, guestLogin, login, sendCode } from '../services/api';
+import { ApiError, errorText, guestLogin, login, sendCode, trackPublic } from '../services/api';
+import { getOrCreateAnonymousId, readLandingAttribution } from '../services/persist';
 import { useSession } from '../services/session';
 
 const showcase: { key: AvatarTemplate; label: string; tag: string }[] = [
@@ -37,18 +38,40 @@ const teasers: Record<LanguageOption, { label: string; line: string; zh: string 
 
 export function LoginScreen() {
   const { signIn, expired } = useSession();
-  const [selectedTemplate, setSelectedTemplate] = useState<AvatarTemplate>('kr_college');
-  const [selectedLang, setSelectedLang] = useState<LanguageOption>('ja-JP');
+  const anonIdRef = useRef(getOrCreateAnonymousId());
+  const attribRef = useRef(readLandingAttribution());
+  const [selectedTemplate, setSelectedTemplate] = useState<AvatarTemplate>(attribRef.current.hero || 'kr_college');
+  const [selectedLang, setSelectedLang] = useState<LanguageOption>(attribRef.current.language || 'ja-JP');
   const [playing, setPlaying] = useState(false);
   const stopVoice = useRef<() => void>(() => {});
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
-  const [showInvite, setShowInvite] = useState(false);
+  const [inviteCode, setInviteCode] = useState(attribRef.current.inviteCode || '');
+  const [showInvite, setShowInvite] = useState(Boolean(attribRef.current.inviteCode));
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
   const [message, setMessage] = useState(expired ? '登录已过期，请重新登录' : '');
+
+  useEffect(() => {
+    const attrib = attribRef.current;
+    const channel = attrib.channel || (attrib.inviteCode ? 'referral' : 'direct');
+    const lang = attrib.language || 'ja-JP';
+    const template = attrib.hero || 'kr_college';
+    const events: { name: string; props: Record<string, string | boolean> }[] = [
+      {
+        name: 'landing_viewed',
+        props: { lang, template, channel, hasInvite: Boolean(attrib.inviteCode) },
+      },
+    ];
+    if (attrib.inviteCode) {
+      events.push({
+        name: 'invite_link_landed',
+        props: { channel, lang, template },
+      });
+    }
+    void trackPublic(anonIdRef.current, events);
+  }, []);
 
   useEffect(() => {
     if (!wait) return;
@@ -58,6 +81,18 @@ export function LoginScreen() {
 
   useEffect(() => () => stopVoice.current(), []);
 
+  function authMeta() {
+    return {
+      anonymousId: anonIdRef.current,
+      channel: attribRef.current.channel,
+      utmCampaign: attribRef.current.utmCampaign,
+    };
+  }
+
+  function currentChannel() {
+    return attribRef.current.channel || (attribRef.current.inviteCode ? 'referral' : 'direct');
+  }
+
   function playTeaser() {
     stopVoice.current();
     if (playing) {
@@ -66,6 +101,12 @@ export function LoginScreen() {
     }
     const item = teasers[selectedLang];
     setPlaying(true);
+    void trackPublic(anonIdRef.current, [
+      {
+        name: 'voice_teaser_played',
+        props: { lang: selectedLang, template: selectedTemplate, channel: currentChannel() },
+      },
+    ]);
     stopVoice.current = read(item.line, selectedLang, 1, 0.92, ok => {
       setPlaying(false);
       if (!ok) setMessage('当前设备暂不支持语音试听，仍可直接试聊。');
@@ -84,6 +125,7 @@ export function LoginScreen() {
         avatarCode: selectedTemplate,
         language: selectedLang,
         inviteCode,
+        ...authMeta(),
       }));
     } catch (error) {
       setMessage(errorText(error));
@@ -105,7 +147,7 @@ export function LoginScreen() {
         setWait(result.retryAfterSec);
         setMessage('请在后端终端查看验证码，5 分钟内有效');
       } else {
-        signIn(await login(phone, code, consent, inviteCode));
+        signIn(await login(phone, code, consent, inviteCode, authMeta()));
       }
     } catch (error) {
       if (error instanceof ApiError && error.retryAfter) setWait(error.retryAfter);
@@ -127,6 +169,14 @@ export function LoginScreen() {
             <Text style={s.badge}>EN · JA · KO</Text>
           </View>
 
+          {!!attribRef.current.inviteCode && (
+            <View style={s.attribBanner}>
+              <Text style={s.attribText}>
+                已自动填入邀请码 {attribRef.current.inviteCode} · 注册/试聊即领 +150 ♥
+              </Text>
+            </View>
+          )}
+
           <View style={s.showcaseCard}>
             <View style={s.art}>
               <Character profile={{ ...defaultProfile, template: selectedTemplate, language: selectedLang }} />
@@ -144,8 +194,21 @@ export function LoginScreen() {
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.pillScroll}>
             {showcase.map(h => (
-              <Pressable key={h.key} onPress={() => { stopVoice.current(); setPlaying(false); setSelectedTemplate(h.key); }}
-                style={[s.heroPill, selectedTemplate === h.key && s.heroPillActive]}>
+              <Pressable
+                key={h.key}
+                onPress={() => {
+                  stopVoice.current();
+                  setPlaying(false);
+                  setSelectedTemplate(h.key);
+                  void trackPublic(anonIdRef.current, [
+                    {
+                      name: 'hero_preview_selected',
+                      props: { template: h.key, lang: selectedLang, channel: currentChannel() },
+                    },
+                  ]);
+                }}
+                style={[s.heroPill, selectedTemplate === h.key && s.heroPillActive]}
+              >
                 <Text style={[s.heroPillText, selectedTemplate === h.key && s.heroPillTextActive]}>{h.label}</Text>
               </Pressable>
             ))}
@@ -153,8 +216,21 @@ export function LoginScreen() {
 
           <View style={s.langRow}>
             {(['en-US', 'ja-JP', 'ko-KR'] as LanguageOption[]).map(lang => (
-              <Pressable key={lang} onPress={() => { stopVoice.current(); setPlaying(false); setSelectedLang(lang); }}
-                style={[s.langPill, selectedLang === lang && s.langPillActive]}>
+              <Pressable
+                key={lang}
+                onPress={() => {
+                  stopVoice.current();
+                  setPlaying(false);
+                  setSelectedLang(lang);
+                  void trackPublic(anonIdRef.current, [
+                    {
+                      name: 'language_preview_selected',
+                      props: { lang, template: selectedTemplate, channel: currentChannel() },
+                    },
+                  ]);
+                }}
+                style={[s.langPill, selectedLang === lang && s.langPillActive]}
+              >
                 <Text style={[s.langPillText, selectedLang === lang && s.langPillTextActive]}>
                   {teasers[lang].label}模式
                 </Text>
@@ -235,6 +311,8 @@ const s = StyleSheet.create({
   brandRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   brand: { color: '#ffb6ad', fontWeight: '800', fontSize: 23, letterSpacing: 1 },
   badge: { color: '#a6e7cd', fontSize: 11, fontWeight: '800', backgroundColor: '#ffffff14', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10 },
+  attribBanner: { backgroundColor: '#1f3a34', borderWidth: 1, borderColor: '#95e1cf66', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  attribText: { color: '#a6e7cd', fontSize: 12, fontWeight: '700', textAlign: 'center' },
   showcaseCard: { flexDirection: 'row', gap: 12, padding: 12, borderRadius: 20, backgroundColor: '#251c35cc', borderWidth: 1, borderColor: '#ff9baf44', alignItems: 'center' },
   art: { width: 108, height: 140, borderRadius: 16, overflow: 'hidden' },
   heroInfo: { flex: 1, gap: 5 },

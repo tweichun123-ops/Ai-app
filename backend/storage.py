@@ -54,6 +54,7 @@ def database():
                 created_at TEXT NOT NULL)""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_growth_events_name_time ON growth_events(event_name, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_growth_events_user_time ON growth_events(user_id, created_at)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_growth_events_anon ON growth_events(anonymous_id, created_at)")
             db.execute("""CREATE TABLE IF NOT EXISTS wallets (
                 user_id TEXT PRIMARY KEY, hearts INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS heart_ledger (
