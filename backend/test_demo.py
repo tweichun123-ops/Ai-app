@@ -663,3 +663,110 @@ class DemoTest(unittest.TestCase):
                     endings.add(growth.ending(key, record["dates"][key])[0])
                     self.assertEqual(sum(record["scores"]), 1)
         self.assertEqual(len(endings), 12)
+
+    def test_career_order_album_favorites_and_retries(self):
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        event = dict(action="career", hero="gentle_researcher", stage=0, option=0)
+        star = dict(action="favorite", hero=event["hero"], card="career-0", enabled=True)
+        initial = self.chat("journey", {})["growth"]
+        self.assertEqual(len(initial["cards"]), 17)
+        self.assertFalse(any(c["unlocked"] or "text" in c for c in initial["cards"]))
+        self.chat("journey", star, 400)
+        self.chat("journey", dict(event, stage=1), 400)
+        self.chat("journey", dict(event, stage=False), 400)
+        self.chat("journey", dict(event, option=-1), 400)
+        self.chat("journey", dict(event, hero="kr_college"), 400)
+        data = self.chat("journey", event)
+        self.assertEqual(data, self.chat("journey", event))
+        self.assertEqual(data["relationship"]["stage"], "熟悉")
+        self.assertEqual(data["growth"]["relationship"], data["relationship"])
+        self.assertEqual(data["growth"]["career"]["skills"][0]["score"], 1)
+        self.assertIsNone(data["growth"]["career"]["current"])
+        self.assertEqual(data["bond"]["points"], 0)
+        self.assertEqual(sum(m["kind"] == "career" for m in data["timeline"]), 1)
+        self.chat("journey", dict(event, option=1), 400)
+        self.chat("journey", dict(event, stage=1, points=30), 400)
+        self.chat("journey", dict(star, enabled=1), 400)
+        self.chat("journey", dict(star, card="career-1"), 400)
+        self.chat("journey", dict(star, card=[]), 400)
+        saved = self.chat("journey", star)
+        self.assertEqual(saved, self.chat("journey", star))
+        self.chat("clear", {})
+        card = self.chat("journey", {})["growth"]["cards"][0]
+        self.assertTrue(card["starred"])
+        self.assertIn("校准", card["text"])
+        self.assertIn("rings", card["english"])
+        removed = self.chat("journey", dict(star, enabled=False))
+        self.assertFalse(removed["growth"]["cards"][0]["starred"])
+        self.assertTrue(removed["growth"]["cards"][0]["unlocked"])
+
+    def test_legacy_saves_relationship_opt_in_and_scoping(self):
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        key = "gentle_researcher"
+        accept = dict(hero=key, action="accept")
+        self.chat("journey", accept, 400)
+        uid = self.user.split("/")[-1]
+        old = app.storage.load_chat(uid)
+        old["heroes"] = {key: dict(days=29, scores=[10, 10, 10], latest=1,
+                                   chapters={str(n): "2026-02-01" for n in (1, 3, 7, 14, 30)},
+                                   dates={"tokyo": dict(choices=[1, 0], at="2026-02-01")})}
+        app.storage.save_chat(uid, old)
+        ready = self.chat("journey", {})["growth"]
+        self.assertTrue(ready["relationship"]["pending"])
+        self.assertEqual(ready["relationship"]["stage"], "心动")
+        unlocked = {c["id"]: c for c in ready["cards"] if c["unlocked"]}
+        self.assertEqual(len(unlocked), 9)
+        self.assertIn("半场花雨", unlocked["date-tokyo"]["title"])
+        self.assertNotIn("love-4", unlocked)
+        after = self.chat("journey", accept)
+        self.assertEqual(after, self.chat("journey", accept))
+        self.assertEqual(after["relationship"]["stage"], "相伴")
+        self.assertEqual(sum(m["kind"] == "relationship" for m in after["timeline"]), 1)
+        favorite = dict(hero=key, action="favorite", card="love-4", enabled=True)
+        self.chat("journey", favorite)
+        self.request(self.user + "/companion-customization", dict(language="en-US",
+                     avatarCode="artistic_musician", personalityTags=["gentle_kind"]))
+        self.chat("journey", favorite, 400)
+        empty = self.chat("journey", {})
+        self.assertEqual(empty["relationship"]["stage"], "初识")
+        self.assertFalse(any(c["starred"] or c["unlocked"] for c in empty["growth"]["cards"]))
+        self.customize("小桃")
+        self.assertEqual([c["id"] for c in self.chat("journey", {})["growth"]["cards"] if c["starred"]], ["love-4"])
+        self.phone = "10000000002"
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        self.assertFalse(any(c["unlocked"] for c in self.chat("journey", {})["growth"]["cards"]))
+
+    def test_every_career_route_and_stage_boundary(self):
+        import album
+        import career
+        from itertools import product
+        from types import SimpleNamespace
+        self.assertEqual(set(career.ROUTES), set(app.MOBILE_TEMPLATES))
+        for code, (_, _, roles, episodes) in career.ROUTES.items():
+            persona = SimpleNamespace(avatar_code=code)
+            self.assertEqual(len(episodes), len(career.GATES))
+            for options in product(range(2), repeat=4):
+                record = {}
+                for i, option in enumerate(options):
+                    record["scores"] = [career.GATES[i], 0, 0]
+                    self.assertEqual(len(career.view(record, persona)["current"]["options"]), 2)
+                    career.play(record, dict(stage=i, option=option))
+                result = career.view(record, persona)
+                winning = options[-1] if sum(options) == 2 else int(sum(options) > 2)
+                self.assertEqual(result["role"], roles[winning])
+                self.assertIsNone(result["current"])
+                self.assertEqual([s["score"] for s in result["skills"]], [options.count(0), options.count(1)])
+                for i, card in enumerate(album.cards(record, persona, [])[:4]):
+                    self.assertIn(episodes[i][2+options[i]][1], card["text"])
+        for points, stage in [(0, "初识"), (1, "熟悉"), (4, "暧昧"), (9, "心动"), (16, "恋爱"), (30, "相伴")]:
+            record = {"scores": [points, 0, 0]}
+            if points >= 16:
+                self.assertTrue(album.relationship(record)["pending"])
+                album.accept(record)
+            self.assertEqual(album.relationship(record)["stage"], stage)

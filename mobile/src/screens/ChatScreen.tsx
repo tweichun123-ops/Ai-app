@@ -248,7 +248,7 @@ export function ChatScreen({ navigation }: Props) {
           <Link label={shownVip ? '管理 VIP' : '7 天免费试用'} onPress={() => navigation.navigate('Subscription')} />
         </View>
         {bond && <Pressable style={s.strip} onPress={() => open('bond')}>
-          <Text style={s.blush}>♥  Lv.{bond.level}  {bond.label}</Text>
+          <Text style={s.blush}>♥  {data?.relationship?.stage}  ·  Lv.{bond.level}</Text>
           <View style={s.track}><View style={[s.fill, { width: `${fraction * 100}%` }]} /></View>
           <Text style={s.tiny}>{bond.points}{bond.nextAt ? ' / ' + bond.nextAt : ' 分'}{bond.gain ? '   +' + bond.gain : ''}  ›</Text>
         </Pressable>}
@@ -382,6 +382,7 @@ export function ChatScreen({ navigation }: Props) {
                 {!data?.memories.length && <Text style={s.tiny}>还没有记忆。也可以点自己消息下方的「记住」。</Text>}
               </>}
               {panel === 'bond' && bond && <>
+                {data?.relationship && <Text style={s.note}>与他的关系 · {data.relationship.stage}  {data.relationship.points} 点。进入「双人旅程 → 关系」查看心意和下一阶段。</Text>}
                 <Text style={s.blush}>亲密度  ·  Lv.{bond.level} {bond.label}  ·  {bond.points} 分</Text>
                 <Text style={s.speech}>{bond.nextAt ? `再积累 ${bond.nextAt - bond.points} 分就到「${bond.nextLabel}」` : '已达到最高等级'}</Text>
                 <Text style={s.note}>今日已获得 {bond.earned} / {bond.limit} 分。不同消息加 2 分，至少两个字母、汉字或数字，含连续英文字母再加 1 分。重复消息不加分，漏练不扣分。</Text>

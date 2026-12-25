@@ -45,7 +45,7 @@ Character 按 418 × 627 的人像坐标和 627 × 627 的服装坐标绘制。�
 
 ## 接口行为
 
-- 登录和验证码使用 /api/auth。会话仅保存在内存。用户接口随请求发送 Bearer token，会话失效时回登录页，退出时撤销会话。
+- 登录和验证码使用 /api/auth。Web 使用本地存储，原生端使用 Expo SecureStore，升级旧版开发客户端需重新构建。访问令牌有效期为 24 小时，客户端在 30 天续期窗口内通过 /api/auth/refresh 自动轮换令牌。用户接口随请求发送 Bearer token，会话失效时回登录页，退出时撤销会话。
 - companion-customization 一次提交 language、avatarCode、personalityTags 和可选 preferences。偏好包含 hairColor、bodyType、四个 0–100 的整数、voice 及最长 24 字的 nickname。
 - closet/items 读取穿戴状态，closet/try-on 仅预览，closet/wear 才保存。以 itemCode 选择随包材质并裁切到角色肩颈。穿戴接口显式传 itemCode 为 null 以恢复原图。
 
@@ -96,5 +96,10 @@ Character 按 418 × 627 的人像坐标和 627 × 627 的服装坐标绘制。�
 | accompany | day 取 growth.day，option 为 0、1 或 2 | 当前角色每日一次，同一选择重发不重复计分 |
 | choose | scene 为 tokyo、paris 或 coast，stage 和 option 从 0 开始 | 第 2 次选择还要带上 path，即第一次选中的序号。冲突或跳步返回 400，重新加载再继续 |
 | theme | scene 为已解锁场景 ID 或 null | 切换背景或恢复默认 |
+| career | stage 是当前章节索引 0 至 3，option 为 0 或 1 | 校验成长值与章节顺序。同一选择可重试，已选分支不能覆盖 |
+| accept | 无额外字段 | 仅 relationship.pending 为真时可首次确认。重复提交保留首次时间 |
+| favorite | card 取 cards 中已解锁的 id，enabled 为布尔值 | 设置或取消星标，不改变解锁状态 |
 
 练习状态保存在账号的 practice 中。heroes 按 avatar_code 保存陪伴天数、最近一天的选择、特质累计、手记解锁时间、约会分支和场景。新版本读取旧进度时无须清库。模拟 30 天陪伴、重复提交和跨角色切换的测试在 backend/test_demo.py。
+
+growth.career 返回职业项目、技能和当前可选事件。growth.relationship 返回该男主的关系点数、各阶段门槛和告白状态，聊天响应的 relationship 与此相同。growth.cards 由服务端根据已保存的职业选择、关系、手记和约会计算，未解锁卡不下发剧情正文。heroes 下新增 career、accepted 和 stars，旧记录无需清库。关系确认、职业选择和星标操作均需发送当前 hero 和 sessionId。

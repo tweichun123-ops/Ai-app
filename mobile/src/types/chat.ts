@@ -19,6 +19,7 @@ export type RetentionNudge = {
 };
 
 export type Conversation = {
+  relationship: Relationship;
   practiced: number;
   scene: SceneKey | null;
   sessionId: string;
@@ -45,7 +46,7 @@ export type ChatAction = 'start' | 'messages' | 'remember' | 'forget' | 'clear' 
 export const moods = { happy: '开心', tired: '疲惫', anxious: '紧张', sad: '低落', angry: '生气' };
 export type Mood = keyof typeof moods;
 export type Moment = {
-  id: string; at: string; kind: 'first' | 'hero' | 'date' | 'trip' | 'level' | 'call' | 'pin' | 'note';
+  id: string; at: string; kind: 'career' | 'relationship' | 'first' | 'hero' | 'date' | 'trip' | 'level' | 'call' | 'pin' | 'note';
   text?: string; reply?: string; level?: number; seconds?: number; turns?: number;
 };
 export type VoiceTurn = {
@@ -59,6 +60,7 @@ export type Trip = {
   completed: number; card: [string, string, string] | null;
 };
 export type Journey = {
+  hearts: number;
   trips: Trip[];
   growth: Growth;
   exercise: { matched?: boolean; first?: boolean; reviewed?: boolean; fix?: ChatMessage['correction'] };
@@ -66,6 +68,9 @@ export type Journey = {
 
 export type SceneKey = 'tokyo' | 'paris' | 'coast';
 export type StoryAction =
+  | { action: 'career'; stage: number; option: number }
+  | { action: 'favorite'; card: string; enabled: boolean }
+  | { action: 'accept' }
   | { action: 'accompany'; day: string; option: number }
   | { action: 'theme'; scene: SceneKey | null }
   | { action: 'choose'; scene: SceneKey; stage: number; option: number; path?: number };
@@ -86,6 +91,7 @@ export type DateScene = {
   trait?: string; letter?: string; card?: [string, string, string];
 };
 export type Growth = {
+  relationship: Relationship; career: Career; cards: Keepsake[];
   hero: Hero;
   stage: string; goal: string; finished: number; visited: number; dates: DateScene[];
   day: string; rows: SkillRow[]; scene: SceneKey | null; reviewCount: number;
@@ -248,4 +254,19 @@ export type GrowthDashboard = {
     teasers: number;
     signups: number;
   }[];
+};
+
+export type Relationship = {
+  points: number; stage: string; index: number; pending: boolean; line: string; translation: string;
+  steps: { name: string; need: number }[];
+};
+export type Career = {
+  project: string; completed: number; role: string | null;
+  skills: { name: string; score: number; target: string }[];
+  steps: { title: string; need: number }[];
+  current: { prompt: string; options: string[] } | null;
+};
+export type Keepsake = {
+  id: string; kind: '职业' | '关系' | '手记' | '约会'; title: string; requirement: string;
+  unlocked: boolean; starred: boolean; text?: string; english?: string | null; scene?: SceneKey | null; at?: string | null;
 };

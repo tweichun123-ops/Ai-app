@@ -5,6 +5,8 @@ import os
 import re
 import threading
 
+import album
+import career
 import coach
 import companion
 import growth
@@ -104,8 +106,17 @@ def send(state, persona, body, user_id=None):
                 raise ValueError("不能重复使用同一消息编号")
             return m, messages[i+1], 0
     stage = progress(state)["label"]
-    voice = hero.line(hero.current(state, persona))
+    record = hero.current(state, persona)
+    voice = hero.line(record)
     tone = stage
+    if record:
+        phase = album.relationship(record)
+        tone = "与当前搭档的关系 " + phase["stage"]
+        if phase["index"] < album.LOVE:
+            tone += "，尚未确认恋爱关系"
+        if record.get("career"):
+            work = career.view(record, persona)
+            tone += " · 职业项目 " + work["project"] + " · " + (work["role"] or work["steps"][work["completed"]-1]["title"])
     if voice:
         tone += " · 搭档语气参考 " + voice[1]
     recent = messages[state["contextStart"]:][-8:]
@@ -168,11 +179,16 @@ def _handle(user, persona, worn, action, body):
             state["tzOffset"] = offset
     current_day = today(state.get("tzOffset", 480))
     companion.initialize(state)
+    record = hero.current(state, persona)
+    phase = album.relationship(record)
     extra = {}
     gain = 0
     try:
         if action == "start":
-            companion.welcome(state, persona, body.get("offsetMinutes"), personal=hero.line(hero.current(state, persona)))
+            personal = hero.line(record)
+            if phase["index"] >= 2:
+                personal = (phase["line"], phase["translation"])
+            companion.welcome(state, persona, body.get("offsetMinutes"), personal=personal)
         elif action in ("preferences", "mood", "pin", "unpin", "dismiss"):
             companion.change(state, action, body)
         elif action == "journey":
@@ -199,6 +215,7 @@ def _handle(user, persona, worn, action, body):
         "messages": state["messages"], "memories": state["memories"], "bond": {**bond, "gain": gain},
         "practiced": sum(item["completed"] for item in state.get("journeys", {}).values()),
         "scene": hero.current(state, persona).get("scene"),
+        "relationship": extra.get("growth", {}).get("relationship", phase),
         "timeline": companion.timeline(state, growth.moments(state, persona)),
         "prefs": state["prefs"], "welcome": state.get("welcome"),
         "modelHost": config[2] if config else None,

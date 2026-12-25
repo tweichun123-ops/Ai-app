@@ -1,6 +1,8 @@
 """Shared milestones, spaced English practice and branching dates. No learner text is retained."""
 from datetime import date, timedelta
 
+import album
+import career
 import hero
 import journey
 from models import now_iso
@@ -167,6 +169,7 @@ def ending(key, saved):
 
 def moments(state, persona):
     record = hero.current(state, persona)
+    yield from album.moments(record, persona)
     yield from hero.moments(record, persona)
     yield from journey.moments(state)
     for key, saved in record.get("dates", {}).items():
@@ -228,6 +231,8 @@ def overview(state, persona, day, pacing_guard=False, language=None):
                 goal = f"再完成 {need_trips} 段旅程或陪伴 {need_days} 天，解锁" + next_scene["name"].split(" · ")[0]
     return dict(stage=STAGES[level], goal=goal, finished=earned, visited=visited, dates=scenes,
                 day=day, rows=rows, hero=hero.view(record, persona, day), scene=record.get("scene"),
+                career=career.view(record, persona), relationship=album.relationship(record),
+                cards=album.cards(record, persona, scenes),
                 reviewCount=len(INTERVALS), language=active_lang,
                 languagesSummary=languages_summary(state, day))
 
@@ -273,11 +278,17 @@ def handle(state, persona, body, day, user_id=None):
     pacing_guard = bool(user_id and analytics.variant(user_id, "date_pacing_guard") == "treatment")
     result = {}
     action = body.get("action", "practice")
-    if action in ("choose", "theme", "accompany"):
+    if action in ("choose", "theme", "accompany", "career", "accept", "favorite"):
         if body.get("hero") != persona.avatar_code:
             raise ValueError("搭档已变更，请重新打开旅程")
         record = hero.profile(state, persona)
-        if action == "accompany":
+        if action == "career":
+            career.play(record, body)
+        elif action == "accept":
+            album.accept(record)
+        elif action == "favorite":
+            album.favorite(record, body, overview(state, persona, day, pacing_guard=pacing_guard, language=active_lang)["cards"])
+        elif action == "accompany":
             was_done = record.get("day") == day
             hero.validate_accompaniment(body, day)
             if user_id and not was_done:
