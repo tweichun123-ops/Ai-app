@@ -3,6 +3,8 @@ import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleS
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { AlbumPanel, CardDetail, CareerPanel, Filter, Pane, RelationshipPanel, Shortcuts } from '../components/Collection';
+import { TodayLink, LifePanel } from '../components/LifePanel';
 import { Character } from '../components/Character';
 import { errorText } from '../services/api';
 import { listen, read } from '../services/voice';
@@ -34,6 +36,10 @@ export function JourneyScreen({ navigation, route }: Props) {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [growth, setGrowth] = useState<Growth>();
   const [section, setSection] = useState<Section>('他的成长');
+  const [pane, setPane] = useState<Pane | undefined>(route.params.today ? '他的今天' : undefined);
+  const [filter, setFilter] = useState<Filter>('全部');
+  const [cardId, setCardId] = useState('');
+  const card = growth?.cards.find(c => c.id === cardId && c.unlocked);
   const [dateKey, setDateKey] = useState<SceneKey>();
   const [shareCard, setShareCard] = useState<ShareCard | null>(null);
   const [notice, setNotice] = useState('');
@@ -98,6 +104,20 @@ export function JourneyScreen({ navigation, route }: Props) {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
 
+  function show(next?: Pane, id = '') {
+    move(-1);
+    setPane(next);
+    setCardId(id);
+    if (!next) setFilter('全部');
+  }
+
+  function back() {
+    if (card) show(pane);
+    else if (pane) show();
+    else if (trip || date) move(-1);
+    else navigation.goBack();
+  }
+
   function change(next: Section) {
     move(-1);
     setSection(next);
@@ -120,11 +140,22 @@ export function JourneyScreen({ navigation, route }: Props) {
       const data = await api.journey(chatId, { ...action, hero: growth.hero.code, language: studyLang });
       setTrips(data.trips);
       setGrowth(data.growth);
-      if (action.action === 'accompany') {
+      setHeartsBalance(data.hearts);
+      if (action.action === 'letter') {
+        setNotice(data.growth.life.ending ? '终章已存入共同回忆' : '回信已送达');
+      } else if (action.action === 'career') {
+        setCardId('career-' + action.stage);
+        setNotice('职业剧情卡已入册 · 关系 +1');
+      } else if (action.action === 'accept') {
+        setCardId('love-4');
+        setNotice('告白已收录 · ' + data.growth.relationship.stage);
+      } else if (action.action === 'accompany') {
         setNotice(growth.hero.traits[action.option].name + ' +1  ·  今天的选择已保存（+20 ♥）');
       } else if (action.action === 'theme') {
         setNotice(action.scene ? '聊天和语音通话已换上新场景。' : '已恢复默认场景。');
       }
+      const secret = data.growth.life.secrets.find((item, i) => item.event && !growth.life.secrets[i].event);
+      if (secret) setNotice('解锁隐藏事件 · ' + secret.event!.split('｜')[0] + '，可在他的今天重温');
       scroll.current?.scrollTo({ y: 0, animated: false });
     } catch (e) { setProblem(errorText(e)); }
     finally { setBusy(false); lock.current = false; }
@@ -165,11 +196,12 @@ export function JourneyScreen({ navigation, route }: Props) {
     setBusy(true);
     setProblem('');
     try {
-      const { trips: next, exercise, growth: progress } = await api.journey(chatId, {
+      const { trips: next, exercise, growth: progress, hearts } = await api.journey(chatId, {
         trip: trip.key, step, text: answer.trim(), language: studyLang,
       });
       setTrips(next);
       setGrowth(progress);
+      setHeartsBalance(hearts);
       if (exercise.matched) {
         if (section === '外语进度') {
           move(-1);
@@ -197,19 +229,28 @@ export function JourneyScreen({ navigation, route }: Props) {
 
   const showLangSwitcher = !trip && !date && (section === '双人旅程' || section === '外语进度');
 
+  const controls = { act, busy, speak: (text: string) => speak(text, 'en-US'), playing: audio === 'speaker', open: (id: string) => show(pane, id) };
+  const backLabel = card ? '← ' + pane : pane ? '← 他的成长' : date ? '← 专属约会' :
+    trip ? (section === '外语进度' ? '← 外语进度' : '← 全部旅程') : '← 聊天';
   return (
     <LinearGradient colors={[trip ? tones[selected % tones.length] : '#452b45', '#171424']} style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[s.frame, { paddingTop: Math.max(20, insets.top), paddingBottom: insets.bottom + 12 }]}>
         <View style={s.row}>
-          <Pressable hitSlop={8} disabled={busy && !!growth} onPress={() => trip || date ? move(-1) : navigation.goBack()}>
-            <Text style={s.link}>{date ? '← 专属约会' : trip ? (section === '外语进度' ? '← 外语进度' : '← 全部旅程') : '← 聊天'}</Text>
+          <Pressable hitSlop={8} disabled={busy && !!growth} onPress={back}>
+            <Text style={s.link}>{backLabel}</Text>
           </Pressable>
-          <Text style={s.mini}>{total ? `${langLabels[studyLang]}已通过 ${done} / ${total} 句` : '双人旅程'}</Text>
+          <Text style={s.mini}>{pane ? (card ? '剧情卡' : pane) : total ? '已通过 ' + done + ' / ' + total + ' 句' : '双人旅程'}</Text>
         </View>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={s.list}>
           {!!notice && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
-          {date && growth ? <>
+          {pane && growth ? <>
+            {card ? <CardDetail {...controls} growth={growth} card={card} /> :
+              pane === '他的今天' ? <LifePanel {...controls} growth={growth} quiet={quiet} /> :
+              pane === '事业' ? <CareerPanel {...controls} growth={growth} /> :
+              pane === '关系' ? <RelationshipPanel {...controls} growth={growth} /> :
+              <AlbumPanel growth={growth} open={controls.open} filter={filter} setFilter={setFilter} />}
+          </> : date && growth ? <>
             <Story scene={date} active={date.key === growth.scene} busy={busy}
               playing={audio === 'speaker'} speak={text => speak(text, 'en-US')} act={act}
               onShare={(kind, refId) => void openShare(kind, refId)}>
@@ -237,6 +278,8 @@ export function JourneyScreen({ navigation, route }: Props) {
                 })}
               </View>
             )}
+            {growth && section === '他的成长' && <TodayLink life={growth.life} open={() => show('他的今天')} />}
+            {growth && section === '他的成长' && <Shortcuts growth={growth} show={show} />}
             {growth && section === '他的成长' && <HisStory growth={growth} act={act} busy={busy}
               playing={audio === 'speaker'} speak={text => speak(text, 'en-US')} dates={() => change('专属约会')}
               onShare={(kind, refId) => void openShare(kind, refId)}>

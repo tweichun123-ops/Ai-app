@@ -663,3 +663,304 @@ class DemoTest(unittest.TestCase):
                     endings.add(growth.ending(key, record["dates"][key])[0])
                     self.assertEqual(sum(record["scores"]), 1)
         self.assertEqual(len(endings), 12)
+
+    def test_career_order_album_favorites_and_retries(self):
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        event = dict(action="career", hero="gentle_researcher", stage=0, option=0)
+        star = dict(action="favorite", hero=event["hero"], card="career-0", enabled=True)
+        initial = self.chat("journey", {})["growth"]
+        self.assertEqual(len(initial["cards"]), 17)
+        self.assertFalse(any(c["unlocked"] or "text" in c for c in initial["cards"]))
+        self.chat("journey", star, 400)
+        self.chat("journey", dict(event, stage=1), 400)
+        self.chat("journey", dict(event, stage=False), 400)
+        self.chat("journey", dict(event, option=-1), 400)
+        self.chat("journey", dict(event, hero="kr_college"), 400)
+        data = self.chat("journey", event)
+        self.assertEqual(data, self.chat("journey", event))
+        self.assertEqual(data["relationship"]["stage"], "熟悉")
+        self.assertEqual(data["growth"]["relationship"], data["relationship"])
+        self.assertEqual(data["growth"]["career"]["skills"][0]["score"], 1)
+        self.assertIsNone(data["growth"]["career"]["current"])
+        self.assertEqual(data["bond"]["points"], 0)
+        self.assertEqual(sum(m["kind"] == "career" for m in data["timeline"]), 1)
+        self.chat("journey", dict(event, option=1), 400)
+        self.chat("journey", dict(event, stage=1, points=30), 400)
+        self.chat("journey", dict(star, enabled=1), 400)
+        self.chat("journey", dict(star, card="career-1"), 400)
+        self.chat("journey", dict(star, card=[]), 400)
+        saved = self.chat("journey", star)
+        self.assertEqual(saved, self.chat("journey", star))
+        self.chat("clear", {})
+        card = self.chat("journey", {})["growth"]["cards"][0]
+        self.assertTrue(card["starred"])
+        self.assertIn("校准", card["text"])
+        self.assertIn("rings", card["english"])
+        removed = self.chat("journey", dict(star, enabled=False))
+        self.assertFalse(removed["growth"]["cards"][0]["starred"])
+        self.assertTrue(removed["growth"]["cards"][0]["unlocked"])
+
+    def test_legacy_saves_relationship_opt_in_and_scoping(self):
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        key = "gentle_researcher"
+        accept = dict(hero=key, action="accept")
+        self.chat("journey", accept, 400)
+        uid = self.user.split("/")[-1]
+        old = app.storage.load_chat(uid)
+        old["heroes"] = {key: dict(days=29, scores=[10, 10, 10], latest=1,
+                                   chapters={str(n): "2026-02-01" for n in (1, 3, 7, 14, 30)},
+                                   dates={"tokyo": dict(choices=[1, 0], at="2026-02-01")})}
+        app.storage.save_chat(uid, old)
+        ready = self.chat("journey", {})["growth"]
+        self.assertTrue(ready["relationship"]["pending"])
+        self.assertEqual(ready["relationship"]["stage"], "心动")
+        unlocked = {c["id"]: c for c in ready["cards"] if c["unlocked"]}
+        self.assertEqual(len(unlocked), 9)
+        self.assertIn("半场花雨", unlocked["date-tokyo"]["title"])
+        self.assertNotIn("love-4", unlocked)
+        after = self.chat("journey", accept)
+        self.assertEqual(after, self.chat("journey", accept))
+        self.assertEqual(after["relationship"]["stage"], "相伴")
+        self.assertEqual(sum(m["kind"] == "relationship" for m in after["timeline"]), 1)
+        favorite = dict(hero=key, action="favorite", card="love-4", enabled=True)
+        self.chat("journey", favorite)
+        self.request(self.user + "/companion-customization", dict(language="en-US",
+                     avatarCode="artistic_musician", personalityTags=["gentle_kind"]))
+        self.chat("journey", favorite, 400)
+        empty = self.chat("journey", {})
+        self.assertEqual(empty["relationship"]["stage"], "初识")
+        self.assertFalse(any(c["starred"] or c["unlocked"] for c in empty["growth"]["cards"]))
+        self.customize("小桃")
+        self.assertEqual([c["id"] for c in self.chat("journey", {})["growth"]["cards"] if c["starred"]], ["love-4"])
+        self.phone = "10000000002"
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        self.assertFalse(any(c["unlocked"] for c in self.chat("journey", {})["growth"]["cards"]))
+
+    def test_every_career_route_and_stage_boundary(self):
+        import album
+        import career
+        from itertools import product
+        from types import SimpleNamespace
+        self.assertEqual(set(career.ROUTES), set(app.MOBILE_TEMPLATES))
+        for code, (_, _, roles, episodes) in career.ROUTES.items():
+            persona = SimpleNamespace(avatar_code=code)
+            self.assertEqual(len(episodes), len(career.GATES))
+            for options in product(range(2), repeat=4):
+                record = {}
+                for i, option in enumerate(options):
+                    record["scores"] = [career.GATES[i], 0, 0]
+                    self.assertEqual(len(career.view(record, persona)["current"]["options"]), 2)
+                    career.play(record, dict(stage=i, option=option))
+                result = career.view(record, persona)
+                winning = options[-1] if sum(options) == 2 else int(sum(options) > 2)
+                self.assertEqual(result["role"], roles[winning])
+                self.assertIsNone(result["current"])
+                self.assertEqual([s["score"] for s in result["skills"]], [options.count(0), options.count(1)])
+                for i, card in enumerate(album.cards(record, persona, [])[:4]):
+                    self.assertIn(episodes[i][2+options[i]][1], card["text"])
+        for points, stage in [(0, "初识"), (1, "熟悉"), (4, "暧昧"), (9, "心动"), (16, "恋爱"), (30, "相伴")]:
+            record = {"scores": [points, 0, 0]}
+            if points >= 16:
+                self.assertTrue(album.relationship(record)["pending"])
+                album.accept(record)
+            self.assertEqual(album.relationship(record)["stage"], stage)
+
+    def test_life_serial_all_routes_endings_and_rotating_schedules(self):
+        from datetime import date, timedelta
+        from types import SimpleNamespace
+        import life
+        self.assertEqual(set(life.STORIES), set(app.MOBILE_TEMPLATES))
+        self.assertEqual(life.TOTAL, 30)
+        origin = date(2026, 12, 1)
+        day = origin.isoformat()
+        scenes, endings, updates = set(), set(), set()
+        for code in app.SUPPORTED_AVATAR_CODES:
+            persona = SimpleNamespace(avatar_code=code, avatar_name="他")
+            view = life.view({}, persona, day)
+            self.assertEqual(len(view["pages"]), 1)
+            self.assertEqual([s["hour"] for s in view["schedule"]], [7, 12, 14, 18])
+            self.assertNotEqual(view["schedule"], life.schedule({}, persona, "2026-12-02"))
+            for hour in (0, 6, 22, 23):
+                self.assertEqual(life.activity({}, persona, day, hour), "休息中")
+                self.assertIsNone(life.share({}, persona, day, hour))
+            for slot in view["schedule"]:
+                self.assertEqual(life.activity({}, persona, day, slot["hour"]), slot["task"])
+            for option in (0, 1):
+                record = {}
+                for i in range(30):
+                    current = (origin + timedelta(days=i)).isoformat()
+                    today = life.view(record, persona, current)
+                    self.assertEqual(len(today["pages"]), i+1)
+                    self.assertIsNone(today["ending"])
+                    page = today["pages"][-1]
+                    scenes.add(page["text"])
+                    selected = page["options"][option]
+                    life.reply(record, dict(day=current, index=i, option=option), current)
+                    result = life.view(record, persona, current)
+                    self.assertEqual(result["pages"][-1]["choice"], selected)
+                    self.assertNotIn("options", result["pages"][-1])
+                    self.assertIsNone(life.share(record, persona, current, 13))
+                self.assertEqual(len(list(life.moments(record, persona))), 1)
+                endings.add(result["ending"])
+                self.assertIsNone(life.share(record, persona, "2027-01-01", 8)["number"])
+                self.assertEqual(len(life.view(record, persona, "2027-01-01")["pages"]), 30)
+                for n in range(1, 5):
+                    work = dict(career=[dict(option=option)]*n, careerDay=day)
+                    updates.add(life.share(work, persona, "2026-12-02", 8)["text"])
+                    self.assertEqual(life.activity(work, persona, day, 14), life.ROUTINES[life.route(persona)][1][option])
+        self.assertEqual((len(scenes), len(endings), len(updates)), (180, 12, 48))
+
+    def test_letter_retries_timezones_missed_days_and_hero_scope(self):
+        self.login()
+        self.customize("小桃")
+        code = "gentle_researcher"
+        with patch("chat.datetime") as clock:
+            clock.now.side_effect = lambda tz: datetime(2026, 12, 1, 17, tzinfo=timezone.utc).astimezone(tz)
+            session = self.chat("start", {"offsetMinutes": 480})
+            sid = session["sessionId"]
+            day = "2026-12-02"
+            event = dict(action="letter", sessionId=sid, hero=code, day=day, index=0, option=1)
+            for bad in (dict(day="2026-12-01"), dict(index=False), dict(index=1), dict(option=2),
+                        dict(option=False), dict(hero="kr_college"), dict(sessionId="expired")):
+                self.chat("journey", {**event, **bad}, 409 if "sessionId" in bad else 400)
+            self.chat("journey", {k: v for k, v in event.items() if k != "sessionId"}, 400)
+            saved = self.chat("journey", event)
+            self.assertEqual(saved, self.chat("journey", event))
+            self.assertEqual(saved["hearts"], session["hearts"])
+            self.assertEqual(saved["relationship"], session["relationship"])
+            self.assertEqual(saved["growth"]["hero"]["days"], 0)
+            self.chat("journey", dict(event, option=0), 400)
+            self.chat("journey", dict(event, index=1), 400)
+            self.chat("journey", dict(event, day="2026-12-01", index=1, offsetMinutes=-480), 400)
+        self.chat("clear", {})
+        self.request(self.user + "/companion-customization", dict(language="en-US",
+                     avatarCode="artistic_musician", personalityTags=["gentle_kind"]))
+        self.assertEqual(self.chat("journey", {})["growth"]["life"]["completed"], 0)
+        self.customize("小桃")
+        with patch("chat.today", return_value="2027-01-03"):
+            life = self.chat("journey", {"language": "ja-JP"})["growth"]["life"]
+            self.assertEqual(len(life["pages"]), 2)
+            self.assertEqual(life["pages"][0]["choice"], "带我一起去吧")
+            self.assertIn("options", life["pages"][1])
+        self.phone = "10000000002"
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        self.assertEqual(self.chat("journey", {})["growth"]["life"]["completed"], 0)
+
+    def test_thirty_letters_and_secrets_with_late_conditions(self):
+        from datetime import date, timedelta
+        self.login()
+        self.customize("小桃")
+        sid = self.chat("start", {})["sessionId"]
+        code = "gentle_researcher"
+        event = dict(action="letter", hero=code, sessionId=sid)
+        with patch("chat.today") as clock:
+            for i in range(30):
+                clock.return_value = (date(2026, 2, 1) + timedelta(days=i)).isoformat()
+                req = dict(event, day=clock.return_value, index=i, option=i % 2)
+                data = self.chat("journey", req)
+                life = data["growth"]["life"]
+                self.assertEqual(life["completed"], i + 1)
+                self.assertEqual(len(life["pages"]), i + 1)
+                self.assertEqual([bool(s["event"]) for s in life["secrets"]], [i >= 2, i >= 6, i >= 14])
+                if i == 0:
+                    self.chat("journey", dict(hero=code, action="career", stage=0, option=0))
+                if i == 5:
+                    trip = data["trips"][0]
+                    for j, line in enumerate(trip["lines"]):
+                        self.chat("journey", dict(trip=trip["key"], step=j, text=line["sample"]))
+                if i == 13:
+                    # Meet the date condition after letter 14. No second daily reply needed.
+                    self.assertIsNone(life["secrets"][2]["event"])
+                    for j in range(2):
+                        data = self.chat("journey", dict(action="choose", hero=code, scene="tokyo",
+                                                         stage=j, option=0, path=0))
+                    self.assertIn("双人星座", data["growth"]["life"]["secrets"][2]["event"])
+            self.assertIn("星图的下一页", life["ending"])
+            self.assertEqual(self.chat("journey", req), data)
+            self.assertEqual(sum(m["kind"] == "secret" for m in data["timeline"]), 3)
+            self.assertEqual(sum(m["kind"] == "serial" for m in data["timeline"]), 1)
+            self.chat("journey", dict(req, index=30), 400)
+            self.assertEqual(self.chat("journey", {})["growth"]["life"], life)
+
+    def test_private_work_update_next_morning_quiet_hours_and_opt_out(self):
+        self.login()
+        self.customize("小桃")
+        with patch("companion.datetime") as clock, patch("chat.today") as date_clock:
+            def visit(day, hour):
+                date_clock.return_value = f"2026-07-{day:02d}"
+                clock.now.return_value = datetime(2026, 7, day, hour, tzinfo=timezone.utc)
+                return self.chat("start", {"offsetMinutes": 0})["welcome"]
+            self.assertIsNone(visit(1, 6))
+            self.assertEqual(visit(1, 7)["share"]["number"], 1)
+            self.chat("journey", dict(hero="gentle_researcher", action="career", stage=0, option=0))
+            self.assertIsNone(visit(1, 22))
+            note = visit(2, 8)
+            self.assertIn("寻星镜", note["share"]["text"])
+            self.assertEqual(note, visit(2, 20))
+            self.chat("dismiss", {})
+            self.assertIsNone(visit(2, 21))
+            self.chat("preferences", {"greetings": False})
+            self.assertIsNone(visit(3, 8))
+            self.chat("preferences", {"greetings": True})
+            self.assertIsNotNone(visit(4, 8))
+            self.request(self.user + "/companion-customization", dict(language="en-US",
+                         avatarCode="jp_senior", personalityTags=["gentle_kind"]))
+            self.assertIsNone(visit(4, 9))
+
+    @patch.dict(os.environ, NEXIS_EXPO_PUSH="1")
+    def test_life_remote_invite_has_no_private_data_and_respects_preferences(self):
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        self.chat("remember", {"text": "secret memory"})
+        self.request(self.user + "/push", dict(token="ExpoPushToken[testing_only]", hour=8, offsetMinutes=0))
+        with patch("push.post", return_value=[{"status": "ok"}]) as post:
+            now = datetime(2028, 5, 3, 8, 1, tzinfo=timezone.utc)
+            app.push.dispatch(now)
+            app.push.dispatch(now)
+            post.assert_called_once()
+            body = post.call_args.args[1][0]["body"]
+            self.assertIn("寄往凌晨的星图", body)
+            self.assertNotIn("小桃", body)
+            self.assertNotIn("secret memory", body)
+            self.chat("preferences", {"greetings": False})
+            app.push.dispatch(now.replace(day=4))
+            self.assertNotIn("星图", post.call_args.args[1][0]["body"])
+
+    def test_live_schedule_text_and_offline_languages(self):
+        import activity
+        import life
+        from datetime import date, timedelta
+        from types import SimpleNamespace
+        for code in life.ROUTINES:
+            for i in range(28):
+                day = (date(2026, 3, 2) + timedelta(days=i)).isoformat()
+                record = {} if i < 7 else dict(career=[{"option": i % 2}])
+                for item in life.schedule(record, SimpleNamespace(avatar_code=code), day):
+                    self.assertIn(item["task"], activity.ACTIVITIES)
+        for lang, query, expected in [("en-US", "What are you up to?", "winding down"),
+                                      ("ja-JP", "今何してる？", "ひと休み"), ("ko-KR", "지금 뭐 해?", "쉬고")]:
+            self.assertIn(expected, activity.answer(query, "休息中", lang)[0])
+        self.assertIsNone(activity.answer("我现在在忙什么你知道吗", "休息中", "en-US"))
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {"offsetMinutes": 480})
+        self.chat("journey", dict(action="career", stage=0, option=0, hero="gentle_researcher"))
+        with patch("chat.datetime") as clock:
+            clock.now.side_effect = lambda tz: datetime(2026, 3, 2, 6, tzinfo=timezone.utc).astimezone(tz)
+            reply = self.chat("messages", {"text": "你在忙什么？"})["assistantMessage"]
+            self.assertIn("장노출", reply["text"])
+            self.assertIn("给长曝光照片除噪", reply["translation"])
+            sid = self.chat("session")["sessionId"]
+            call = self.request(self.user + "/call/start", {"sessionId": sid})
+            result = self.request(self.user + "/call/stream-turn", dict(
+                sessionId=call["sessionId"], clientId="schedule", transcript="지금 뭐 해?", isFinal=True))
+            self.assertEqual(result["turn"]["assistantReply"], reply["text"])

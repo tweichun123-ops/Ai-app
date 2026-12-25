@@ -1,8 +1,11 @@
 """Shared milestones, spaced English practice and branching dates. No learner text is retained."""
 from datetime import date, timedelta
 
+import album
+import career
 import hero
 import journey
+import life
 from models import now_iso
 
 # Days after first success, assuming on-time reviews.
@@ -118,6 +121,9 @@ def record_practice(state, body, result, day):
 
 def unlocked(record, earned, key, pacing_guard=False):
     index = list(DATES).index(key)
+    saved = record.get("dates", {}).get(key, {})
+    if saved.get("choices") or saved.get("at"):
+        return True  # Never re-lock an existing story when an experiment changes.
     days_held = record.get("days", 0)
     if pacing_guard:
         min_days = (0, 3, 7)[index]
@@ -164,6 +170,8 @@ def ending(key, saved):
 
 def moments(state, persona):
     record = hero.current(state, persona)
+    yield from life.moments(record, persona)
+    yield from album.moments(record, persona)
     yield from hero.moments(record, persona)
     yield from journey.moments(state)
     for key, saved in record.get("dates", {}).items():
@@ -216,14 +224,18 @@ def overview(state, persona, day, pacing_guard=False, language=None):
         if next_scene["unlocked"]:
             goal = "赴约 · " + next_scene["name"]
         else:
-            need_trips = max(0, visited + 1 - earned)
-            need_days = max(0, DATE_DAYS[visited] - record.get("days", 0))
-            if pacing_guard and visited < len(min_days_map) and record.get("days", 0) < min_days_map[visited]:
-                goal = f"陪伴满 {min_days_map[visited]} 天后可赴约" + next_scene["name"].split(" · ")[0]
+            index = scenes.index(next_scene)
+            need_trips = max(0, index + 1 - earned)
+            need_days = max(0, DATE_DAYS[index] - record.get("days", 0))
+            if pacing_guard and record.get("days", 0) < min_days_map[index]:
+                goal = f"陪伴满 {min_days_map[index]} 天后可赴约" + next_scene["name"].split(" · ")[0]
             else:
                 goal = f"再完成 {need_trips} 段旅程或陪伴 {need_days} 天，解锁" + next_scene["name"].split(" · ")[0]
     return dict(stage=STAGES[level], goal=goal, finished=earned, visited=visited, dates=scenes,
                 day=day, rows=rows, hero=hero.view(record, persona, day), scene=record.get("scene"),
+                life=life.view(record, persona, day),
+                career=career.view(record, persona), relationship=album.relationship(record),
+                cards=album.cards(record, persona, scenes),
                 reviewCount=len(INTERVALS), language=active_lang,
                 languagesSummary=languages_summary(state, day))
 
@@ -269,12 +281,27 @@ def handle(state, persona, body, day, user_id=None):
     pacing_guard = bool(user_id and analytics.variant(user_id, "date_pacing_guard") == "treatment")
     result = {}
     action = body.get("action", "practice")
-    if action in ("choose", "theme", "accompany"):
+    if action in ("choose", "theme", "accompany", "career", "accept", "favorite", "letter"):
         if body.get("hero") != persona.avatar_code:
             raise ValueError("搭档已变更，请重新打开旅程")
         record = hero.profile(state, persona)
-        if action == "accompany":
+        if action == "letter":
+            if body.get("sessionId") != state["sessionId"]:
+                raise ValueError("请重新打开旅程")
+            life.reply(record, body, day)
+            state.pop("welcome", None)
+        elif action == "career":
+            previous = len(record.get("career", []))
+            career.play(record, body)
+            if len(record["career"]) > previous:
+                record["careerDay"] = day
+        elif action == "accept":
+            album.accept(record)
+        elif action == "favorite":
+            album.favorite(record, body, overview(state, persona, day, pacing_guard=pacing_guard, language=active_lang)["cards"])
+        elif action == "accompany":
             was_done = record.get("day") == day
+            hero.validate_accompaniment(body, day)
             if user_id and not was_done:
                 hero.apply_streak_freeze_if_needed(record, day, lambda: economy.consume_streak_freeze(user_id))
             hero.accompany(record, body, day)
@@ -317,6 +344,7 @@ def handle(state, persona, body, day, user_id=None):
                     analytics.track("spaced_review_completed", user_id=user_id, props={"trip": trip_key, "step": step, "review": rev_n, "lang": journey.TRIPS[trip_key]["lang"]})
     else:
         raise ValueError("未知的旅程操作")
+    life.unlock(state, hero.current(state, persona))
     return dict(
         exercise=result,
         trips=list(journey.catalog(state, language=active_lang)),
