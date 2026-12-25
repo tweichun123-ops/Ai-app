@@ -1,0 +1,91 @@
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { GradientButton } from '../components/GradientButton';
+import { Character } from '../components/Character';
+import { HeartPoints } from '../components/HeartPoints';
+import { RootStackParamList } from '../types/navigation';
+import { errorText } from '../services/api';
+import { useAccount } from '../services/session';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'OutfitDetail'>;
+
+export function OutfitDetailScreen({ navigation, route }: Props) {
+  const { outfit } = route.params;
+  const { api, profile, hearts, setHeartsBalance } = useAccount();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function wear() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.wear(outfit.itemCode);
+      if (navigation.isFocused()) navigation.goBack();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unlockAndWear() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const unlocked = await api.unlockOutfit(outfit.itemCode);
+      setHeartsBalance(unlocked.hearts);
+      await api.wear(outfit.itemCode);
+      if (navigation.isFocused()) navigation.goBack();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ScrollView style={{ backgroundColor: '#171425' }} contentContainerStyle={s.page}>
+      <View style={s.topRow}>
+        <Text style={s.meta}>NEXIS   /   {outfit.rarity.toUpperCase()}</Text>
+        <HeartPoints value={hearts} />
+      </View>
+      <View style={s.art}><Character profile={profile!} outfit={outfit.itemCode} /></View>
+      <Text style={s.title}>{outfit.name}</Text>
+      {!outfit.isOwned && (
+        <Text style={s.note}>消耗 ♥ {outfit.heartCost} 心动值即可永久拥有，或开通 VIP 免费解锁全部穿搭。</Text>
+      )}
+      {!!error && <Text style={s.error}>{error}</Text>}
+      {outfit.isOwned ? (
+        !outfit.isWearing && <GradientButton disabled={busy} onPress={wear} title={busy ? '保存中…' : '确认穿戴'} />
+      ) : (
+        <>
+          <GradientButton
+            disabled={busy}
+            onPress={unlockAndWear}
+            title={busy ? '解锁中…' : `消耗 ♥ ${outfit.heartCost} 解锁并穿戴`}
+          />
+          <GradientButton
+            variant="secondary"
+            disabled={busy}
+            onPress={() => navigation.navigate('Subscription')}
+            title="开通 VIP 免费解锁全部穿搭"
+          />
+        </>
+      )}
+      <GradientButton variant="secondary" disabled={busy} onPress={() => navigation.goBack()} title="返回衣橱" />
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { alignSelf: 'center', maxWidth: 420, width: '100%', paddingVertical: 56, paddingHorizontal: 24, gap: 16 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  meta: { color: '#ffb6ad', letterSpacing: 1.5, fontWeight: '700' },
+  title: { color: '#fff3eb', fontSize: 25, fontWeight: '700' },
+  note: { color: '#d7cae3', fontSize: 14, lineHeight: 21 },
+  error: { color: '#ffadb9', fontSize: 14, lineHeight: 20 },
+  art: { width: '100%', aspectRatio: 240 / 312, borderRadius: 24, overflow: 'hidden' },
+});

@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+mobile/node_modules/
+artifacts/
+mobile/dist/
+mobile/.expo/
+mobile/.env*
+backend/.data/
+*.sqlite3*
+.env
+.env.*

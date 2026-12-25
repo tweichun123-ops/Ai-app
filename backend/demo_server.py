@@ -1,12 +1,26 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import asdict
-from datetime import datetime, timedelta
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
+import os
 import re
 import secrets
-from urllib.parse import urlparse
+import threading
+from urllib.parse import parse_qs, urlparse
+import uuid
+
+import analytics
+import chat
+import companion
+import economy
+import push
+import storage
+
+STATE_LOCK = threading.RLock()
 
 from models import (
     AIAppearanceConfig,
@@ -26,7 +40,6 @@ USERS_BY_ID: dict[str, User] = {}
 CODES_BY_PHONE: dict[str, VerificationCode] = {}
 SESSIONS_BY_ID: dict[str, LoginSession] = {}
 AI_CUSTOMIZE_RECORDS_BY_USER: dict[str, list[AICompanionCustomizationRecord]] = {}
-CHAT_SESSIONS_BY_USER: dict[str, dict] = {}
 
 SUPPORTED_LANGUAGE_OPTIONS = {
     "en-US": "英语",
@@ -53,6 +66,39 @@ SUPPORTED_AVATAR_CODES = {
         "default_image_url": "https://mock.ai.local/avatar/british-gentleman.png",
     },
 }
+# Keep the original avatars available to older clients as well.
+MOBILE_TEMPLATES = {
+    "kr_college": ("韩系大学生", "College student"),
+    "jp_senior": ("日系温柔学长", "Senior student"),
+    "us_executive": ("欧美商务精英", "Executive"),
+    "sunny_athlete": ("阳光运动型", "Athlete"),
+    "artistic_musician": ("艺术系音乐人", "Musician"),
+    "gentle_researcher": ("理工温柔研究员", "Researcher"),
+}
+for code, (name, archetype) in MOBILE_TEMPLATES.items():
+    SUPPORTED_AVATAR_CODES[code] = {
+        "name": name, "archetype": archetype, "accent": "Standard",
+        "default_image_url": f"https://mock.ai.local/avatar/{code}.png",
+    }
+
+
+def valid_preferences(value: object) -> bool:
+    choices = {
+        "hairColor": ("black", "brown", "gold"),
+        "bodyType": ("slim", "fit", "broad"),
+        "voice": ("kr_soft", "jp_cool", "en_deep"),
+    }
+    metrics = ("warmth", "initiative", "humor", "possessiveness")
+    if not isinstance(value, dict) or set(value) != {*choices, *metrics, "nickname"}:
+        return False
+    return (
+        all(value[key] in options for key, options in choices.items())
+        and all(type(value[key]) is int and 0 <= value[key] <= 100 for key in metrics)
+        and isinstance(value["nickname"], str)
+        and 0 < len(value["nickname"].strip()) <= 24
+    )
+
+
 SUPPORTED_PERSONALITY_TAGS = {
     "gentle_kind": "温润如玉",
     "cool_dominant": "霸道冷峻",
@@ -71,9 +117,9 @@ SUPPORTED_PERSONALITY_PRESETS = {
         "inner_voice": "你平时话不多，但关键时刻非常可靠，语气克制而有分寸。",
     },
     "puppy_boy": {
-        "name": "奶狗型",
-        "tone_tags": ["撒娇", "依赖", "热情"],
-        "inner_voice": "你是超甜奶狗型男友，爱撒娇、黏人，说话带可爱语气词。",
+        "name": "暖心陪伴",
+        "tone_tags": ["温暖", "陪伴", "积极"],
+        "inner_voice": "你是温暖的陪伴者，提供支持与鼓励，同时尊重用户边界和独立性。",
     },
     "ceo_dominant": {
         "name": "霸道总裁",
@@ -99,28 +145,7 @@ APP_MAIN_TABS = [
     {"key": "me", "label": "我的", "icon": "person"},
 ]
 
-VIP_PLANS = [
-    {
-        "planCode": "first_heart",
-        "name": "初见心动",
-        "price": {"symbol": "¥", "value": "59", "period": "/月", "currency": "CNY"},
-        "features": ["无限文字聊天", "每日15分钟通话"],
-    },
-    {
-        "planCode": "deep_guard",
-        "name": "深情守护",
-        "badge": "最受欢迎",
-        "price": {"symbol": "¥", "value": "129", "period": "/月", "currency": "CNY"},
-        "priceYearly": {"symbol": "¥", "value": "1499", "period": "/年", "currency": "CNY"},
-        "features": ["无限次视频通话", "多语种自由切换", "每周5套新款穿搭", "超清画质与音质"],
-    },
-    {
-        "planCode": "eternal_vow",
-        "name": "永恒之约",
-        "price": {"symbol": "¥", "value": "2999", "period": "一次性永久买断", "currency": "CNY"},
-        "features": ["终身解锁所有功能", "永久专属形象位"],
-    },
-]
+VIP_PLANS = economy.VIP_PLANS
 
 CLOSET_ITEMS = [
     {
@@ -130,7 +155,6 @@ CLOSET_ITEMS = [
         "tab": "all",
         "heartCost": 0,
         "isFree": True,
-        "assetUrl": "https://mock.ai.local/closet/suit-midnight-date.png",
     },
     {
         "itemCode": "sweater_first_snow",
@@ -139,7 +163,6 @@ CLOSET_ITEMS = [
         "tab": "rare",
         "heartCost": 299,
         "isFree": False,
-        "assetUrl": "https://mock.ai.local/closet/sweater-first-snow.png",
     },
     {
         "itemCode": "shirt_ceo_black",
@@ -148,7 +171,6 @@ CLOSET_ITEMS = [
         "tab": "free",
         "heartCost": 150,
         "isFree": True,
-        "assetUrl": "https://mock.ai.local/closet/shirt-ceo-black.png",
     },
     {
         "itemCode": "jacket_star_denim",
@@ -157,7 +179,6 @@ CLOSET_ITEMS = [
         "tab": "weekly_new",
         "heartCost": 520,
         "isFree": False,
-        "assetUrl": "https://mock.ai.local/closet/jacket-star-denim.png",
     },
 ]
 
@@ -165,6 +186,27 @@ USER_WORN_ITEM_BY_USER: dict[str, str] = {}
 USER_TRYON_PREVIEW_BY_USER: dict[str, dict] = {}
 CALL_SESSIONS_BY_USER: dict[str, dict] = {}
 
+LOGGER = logging.getLogger("demo_server")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+SEND_CODE_RETRY_SECONDS = 60
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _parse_iso8601(ts: str) -> datetime:
+    if ts.endswith("Z"):
+        ts = ts[:-1] + "+00:00"
+    return datetime.fromisoformat(ts)
+
+
+def _is_expired(ts: str) -> bool:
+    try:
+        return _parse_iso8601(ts) <= _utc_now()
+    except ValueError:
+        return True
 
 
 class MockAIImageClient:
@@ -179,19 +221,6 @@ class MockAIImageClient:
         }
 
 
-class MockTryOnClient:
-    @staticmethod
-    def render_preview(*, persona_image_url: str, cloth_asset_url: str, item_code: str, user_id: str) -> dict:
-        return {
-            "previewImageUrl": f"https://mock.ai.local/tryon/{user_id}/{item_code}.png",
-            "basePersonaImageUrl": persona_image_url,
-            "clothAssetUrl": cloth_asset_url,
-            "renderEngine": "mock-tryon-v1",
-        }
-
-
-
-
 MCP_VOCAB_LEXICON = {
     "kawaii": {"meaning": "可爱", "lang": "ja", "type": "slang"},
     "yabai": {"meaning": "糟了/好厉害(语境)", "lang": "ja", "type": "slang"},
@@ -202,17 +231,7 @@ MCP_VOCAB_LEXICON = {
 }
 
 
-class MockMCPRealtimeLLM:
-    """模拟 MCP 方式接入的大模型实时会话层。"""
-
-    @staticmethod
-    def infer_reply(*, user_text: str, persona_name: str, learning_language: str) -> str:
-        if learning_language == "ja-JP":
-            return f"{persona_name}: いいね！『{user_text}』这个表达很自然，我们继续用日语说一遍。"
-        if learning_language == "ko-KR":
-            return f"{persona_name}: 좋아요! '{user_text}' 표현 좋아요. 이번엔 조금 더 자연스럽게 말해봐요."
-        return f"{persona_name}: Great line — '{user_text}'. Let's refine pronunciation and use it in a new context."
-
+class Vocabulary:
     @staticmethod
     def extract_vocab(*, text: str) -> list[dict]:
         lowered = text.lower()
@@ -233,18 +252,8 @@ class MockMCPRealtimeLLM:
             uniq[row["term"]] = row
         return list(uniq.values())
 
-class MockChatAIClient:
-    @staticmethod
-    def reply(*, persona_name: str, personality_hint: str, user_text: str, language: str) -> str:
-        if language == "ja-JP":
-            return f"ねぇ、{user_text}って言ってくれて嬉しいよ。{persona_name}として、もっとそばにいるね。"
-        if language == "ko-KR":
-            return f"{user_text} 라고 해줘서 고마워. {persona_name}로서 더 다정하게 곁에 있을게."
-        return f"I heard you say '{user_text}'. As {persona_name}, I'll stay close and keep this tone: {personality_hint}."
-
-
 def iso_after(minutes: int) -> str:
-    return (datetime.utcnow() + timedelta(minutes=minutes)).replace(microsecond=0).isoformat() + "Z"
+    return (_utc_now() + timedelta(minutes=minutes)).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def resolve_companion_image(persona: AICompanionPersona) -> str:
@@ -259,9 +268,26 @@ def resolve_companion_image(persona: AICompanionPersona) -> str:
 
 
 class JsonHandler(BaseHTTPRequestHandler):
+    def _cors(self):
+        origin = self.headers.get("Origin")
+        if origin and origin in os.getenv(
+            "NEXIS_WEB_ORIGINS", "http://localhost:8081,http://127.0.0.1:8081"
+        ).split(","):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
     def _send(self, code: int, payload: dict):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
+        self._cors()
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -272,7 +298,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         if length <= 0:
             return {}
         raw = self.rfile.read(length)
-        return json.loads(raw.decode("utf-8"))
+        body = json.loads(raw.decode("utf-8"))
+        return body if isinstance(body, dict) else {}
 
     @staticmethod
     def _extract_user_id_from_path(path: str) -> str | None:
@@ -282,6 +309,67 @@ class JsonHandler(BaseHTTPRequestHandler):
         if parts[1] != "api" or parts[2] != "users":
             return None
         return parts[3]
+
+    def _extract_bearer_token(self) -> str | None:
+        header = self.headers.get("Authorization", "")
+        if not header.startswith("Bearer "):
+            return None
+        token = header.split(" ", 1)[1].strip()
+        return token or None
+
+    def _find_session_by_access_token(self, access_token: str) -> LoginSession | None:
+        with STATE_LOCK:
+            for session in SESSIONS_BY_ID.values():
+                if session.access_token != access_token:
+                    continue
+                if session.status != "active":
+                    return None
+                if _is_expired(session.expires_at):
+                    return None
+                return session
+        session = storage.find_session_by_token(access_token)
+        if not session or session.status != "active" or _is_expired(session.expires_at):
+            return None
+        with STATE_LOCK:
+            SESSIONS_BY_ID[session.session_id] = session
+        return session
+
+    def _require_user_auth(self, path: str) -> tuple[User | None, LoginSession | None]:
+        user_id = self._extract_user_id_from_path(path)
+        if not user_id:
+            self._send(400, {"message": "user_id 无效"})
+            return None, None
+
+        token = self._extract_bearer_token()
+        if not token:
+            self._send(401, {"message": "缺少或无效的 Authorization Bearer token"})
+            return None, None
+
+        session = self._find_session_by_access_token(token)
+        if not session:
+            self._send(401, {"message": "会话无效或已过期"})
+            return None, None
+
+        if session.user_id != user_id:
+            LOGGER.warning("forbidden_user_scope requested=%s token_user=%s", user_id, session.user_id)
+            self._send(403, {"message": "无权访问该用户资源"})
+            return None, None
+
+        with STATE_LOCK:
+            user = USERS_BY_ID.get(user_id)
+        if not user:
+            user, worn = storage.restore_user_by_id(user_id)
+            if user:
+                with STATE_LOCK:
+                    USERS_BY_ID[user.user_id] = user
+                    USERS_BY_PHONE[user.phone] = user
+                    if worn:
+                        USER_WORN_ITEM_BY_USER[user.user_id] = worn
+        if not user:
+            self._send(404, {"message": "用户不存在"})
+            return None, None
+
+        return user, session
 
     def _get_or_create_persona(self, user: User) -> AICompanionPersona:
         if user.profile.ai_companion is None:
@@ -297,56 +385,130 @@ class JsonHandler(BaseHTTPRequestHandler):
             )
         return user.profile.ai_companion
 
+    def _issue_session(self, user_id: str) -> LoginSession:
+        session = LoginSession(
+            session_id=generate_id("sess"),
+            user_id=user_id,
+            access_token=secrets.token_urlsafe(24),
+            refresh_token=secrets.token_urlsafe(24),
+            expires_at=iso_after(60 * 24),
+        )
+        with STATE_LOCK:
+            SESSIONS_BY_ID[session.session_id] = session
+        storage.save_session(session)
+        return session
+
+    def _route_user(self, path: str, routes: dict):
+        match = re.fullmatch(r"/api/users/[^/]+(?:/(.+))?", path)
+        if match:
+            route = routes.get(match[1] or "")
+            if route:
+                # Each handler verifies the bearer token and its user scope.
+                return route(path)
+        self._send(404, {"message": "Not Found"})
+
     def do_POST(self):
         path = urlparse(self.path).path
-        if path == "/api/auth/send-code":
-            return self.handle_send_code()
-        if path == "/api/auth/login":
-            return self.handle_login()
-        if path.startswith("/api/users/") and path.endswith("/appearance-customization"):
-            return self.handle_customize_appearance(path)
-        if path.startswith("/api/users/") and path.endswith("/personality-customization"):
-            return self.handle_customize_personality(path)
-        if path.startswith("/api/users/") and path.endswith("/companion-customization"):
-            return self.handle_customize_companion(path)
-        if path.startswith("/api/users/") and path.endswith("/chat/start"):
-            return self.handle_chat_start(path)
-        if path.startswith("/api/users/") and path.endswith("/closet/try-on"):
-            return self.handle_closet_try_on(path)
-        if path.startswith("/api/users/") and path.endswith("/closet/wear"):
-            return self.handle_closet_wear(path)
-        if path.startswith("/api/users/") and path.endswith("/chat/messages"):
-            return self.handle_chat_message(path)
-        if path.startswith("/api/users/") and path.endswith("/call/start"):
-            return self.handle_call_start(path)
-        if path.startswith("/api/users/") and path.endswith("/call/stream-turn"):
-            return self.handle_call_stream_turn(path)
-        if path.startswith("/api/users/") and path.endswith("/call/end"):
-            return self.handle_call_end(path)
-        self._send(404, {"message": "Not Found"})
+        try:
+            if path == "/api/auth/send-code":
+                return self.handle_send_code()
+            if path == "/api/auth/login":
+                return self.handle_login()
+            if path == "/api/auth/guest":
+                return self.handle_guest_login()
+            if path == "/api/auth/refresh":
+                return self.handle_refresh_session()
+            return self._route_user(path, {
+                "bind-phone": self.handle_bind_phone,
+                "appearance-customization": self.handle_customize_appearance,
+                "personality-customization": self.handle_customize_personality,
+                "companion-customization": self.handle_customize_companion,
+                "push": self.handle_push,
+                "growth/events": self.handle_growth_events,
+                "growth/referral/redeem": self.handle_referral_redeem,
+                "growth/share-card": self.handle_share_card,
+                "chat/start": self.handle_chat,
+                "chat/journey": self.handle_chat,
+                "chat/messages": self.handle_chat,
+                "chat/remember": self.handle_chat,
+                "chat/forget": self.handle_chat,
+                "chat/clear": self.handle_chat,
+                "chat/preferences": self.handle_chat,
+                "chat/dismiss": self.handle_chat,
+                "chat/mood": self.handle_chat,
+                "chat/pin": self.handle_chat,
+                "chat/unpin": self.handle_chat,
+                "closet/try-on": self.handle_closet_try_on,
+                "closet/unlock": self.handle_closet_unlock,
+                "closet/wear": self.handle_closet_wear,
+                "vip/subscribe": self.handle_vip_subscribe,
+                "call/start": self.handle_call_start,
+                "call/stream-turn": self.handle_call_stream_turn,
+                "call/end": self.handle_call_end,
+                "logout": self.handle_logout,
+            })
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._send(400, {"message": "请求内容格式错误"})
 
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/api/app/main-tabs":
             return self.handle_main_tabs()
-        if path.startswith("/api/users/") and path.endswith("/vip/plans"):
-            return self.handle_vip_plans(path)
-        if path.startswith("/api/users/") and path.endswith("/closet/items"):
-            return self.handle_closet_items(path)
-        if path.startswith("/api/users/") and path.endswith("/closet/preview"):
-            return self.handle_closet_preview(path)
-        if path.startswith("/api/users/") and path.endswith("/customization-records"):
-            return self.handle_records(path)
-        if path.startswith("/api/users/") and path.endswith("/chat/session"):
-            return self.handle_chat_session(path)
-        if path.startswith("/api/users/") and path.endswith("/call/session"):
-            return self.handle_call_session(path)
-        if path.startswith("/api/users/") and path.endswith("/call/vocab-summary"):
-            return self.handle_call_vocab_summary(path)
-        if path.startswith("/api/users/"):
-            user_id = path.split("/")[-1]
-            return self.handle_get_user(user_id)
-        self._send(404, {"message": "Not Found"})
+        return self._route_user(path, {
+            "": self.handle_get_user,
+            "vip/plans": self.handle_vip_plans,
+            "growth/config": self.handle_growth_config,
+            "growth/dashboard": self.handle_growth_dashboard,
+            "growth/referral": self.handle_referral_get,
+            "closet/items": self.handle_closet_items,
+            "closet/preview": self.handle_closet_preview,
+            "customization-records": self.handle_records,
+            "push": self.handle_push,
+            "chat/session": self.handle_chat,
+            "call/session": self.handle_call_session,
+            "call/vocab-summary": self.handle_call_vocab_summary,
+        })
+
+    def handle_push(self, path: str):
+        user, _ = self._require_user_auth(path)
+        if not user:
+            return
+        if self.command == "POST":
+            body = self._read_json()
+            try:
+                push.configure(user.user_id, body)
+                if body.get("hour") is not None:
+                    analytics.track("push_opt_in", user_id=user.user_id, props={"hour": body.get("hour"), "channel": "remote"})
+            except ValueError as error:
+                return self._send(400, {"message": str(error)})
+        self._send(200, {"data": push.status(user.user_id)})
+
+    def handle_logout(self, path: str):
+        user, session = self._require_user_auth(path)
+        if user and session:
+            push.unsubscribe(user.user_id)
+            with STATE_LOCK:
+                session.status = "revoked"
+                if CALL_SESSIONS_BY_USER.get(user.user_id, {}).get("owner") == session.session_id:
+                    CALL_SESSIONS_BY_USER.pop(user.user_id, None)
+            storage.revoke_session(session.session_id)
+            self._send(200, {"data": {"loggedOut": True}})
+
+    def _verify_otp_for_phone(self, phone: str, code: str, agree_terms: bool, agree_privacy: bool):
+        with STATE_LOCK:
+            record = CODES_BY_PHONE.get(phone)
+            if not record or record.is_used or _is_expired(record.expires_at):
+                return 401, {"message": "验证码错误或已失效"}
+            if record.code != code:
+                record.attempts += 1
+                if record.attempts >= 5:
+                    record.is_used = True
+                    return 429, {"message": "验证码错误次数过多，请重新获取"}
+                return 401, {"message": "验证码错误或已失效"}
+            if not agree_terms or not agree_privacy:
+                return 400, {"message": "请先同意用户协议和隐私政策"}
+            record.is_used = True
+        return 200, None
 
     def handle_send_code(self):
         body = self._read_json()
@@ -354,22 +516,35 @@ class JsonHandler(BaseHTTPRequestHandler):
         if len(phone) < 11 or not phone.isdigit():
             return self._send(400, {"message": "手机号格式不正确"})
 
-        ver = VerificationCode(
-            code_id=generate_id("code"),
-            phone=phone,
-            code="123456",
-            expires_at=iso_after(5),
-        )
-        CODES_BY_PHONE[phone] = ver
+        if os.getenv("NEXIS_DEMO_OTP") != "1":
+            return self._send(503, {"message": "未接入短信服务，请先启用本地演示验证码"})
+
+        with STATE_LOCK:
+            existing = CODES_BY_PHONE.get(phone)
+            if existing and not _is_expired(existing.expires_at):
+                elapsed = int((_utc_now() - _parse_iso8601(existing.sent_at)).total_seconds())
+                if elapsed < SEND_CODE_RETRY_SECONDS:
+                    return self._send(429, {"message": "请求过于频繁", "data": {"retryAfterSec": SEND_CODE_RETRY_SECONDS - elapsed}})
+
+            code = f"{secrets.randbelow(1000000):06d}"
+            ver = VerificationCode(
+                code_id=generate_id("code"),
+                phone=phone,
+                code=code,
+                expires_at=iso_after(5),
+            )
+            CODES_BY_PHONE[phone] = ver
+        print(f"[Nexis demo] ***{phone[-4:]} code={code}", flush=True)
+        analytics.track("auth_code_sent", props={"channel": "sms"})
         self._send(
             200,
             {
-                "message": "验证码已发送",
+                "message": "请在本地服务终端查看验证码",
                 "data": {
                     "phone": phone,
                     "expiresAt": ver.expires_at,
-                    "retryAfterSec": 60,
-                    "debugCode": "123456",
+                    "retryAfterSec": SEND_CODE_RETRY_SECONDS,
+                    "delivery": "demo_console",
                 },
             },
         )
@@ -378,35 +553,44 @@ class JsonHandler(BaseHTTPRequestHandler):
         body = self._read_json()
         phone = str(body.get("phone", "")).strip()
         code = str(body.get("code", "")).strip()
-        agree_terms = bool(body.get("agreeTerms", False))
-        agree_privacy = bool(body.get("agreePrivacy", False))
+        agree_terms = body.get("agreeTerms") is True
+        agree_privacy = body.get("agreePrivacy") is True
 
-        record = CODES_BY_PHONE.get(phone)
-        if not record or record.code != code or record.is_used or record.expires_at < now_iso():
-            return self._send(401, {"message": "验证码错误或已失效"})
-        if not agree_terms or not agree_privacy:
-            return self._send(400, {"message": "请先同意用户协议和隐私政策"})
+        status, err = self._verify_otp_for_phone(phone, code, agree_terms, agree_privacy)
+        if err:
+            return self._send(status, err)
 
-        user = USERS_BY_PHONE.get(phone)
-        is_new_user = user is None
-        if user is None:
-            user = User(user_id=generate_id("usr"), phone=phone)
-            USERS_BY_PHONE[phone] = user
-            USERS_BY_ID[user.user_id] = user
+        with STATE_LOCK:
+            user = USERS_BY_PHONE.get(phone)
+            is_new_user = False
+            if user is None:
+                user, worn = storage.restore(phone)
+                if user is None:
+                    is_new_user = True
+                    user = User(user_id=generate_id("usr"), phone=phone)
+                    storage.save_account(user, None)
+                if worn:
+                    USER_WORN_ITEM_BY_USER[user.user_id] = worn
+                USERS_BY_PHONE[phone] = user
+                USERS_BY_ID[user.user_id] = user
 
-        user.last_login_at = now_iso()
-        user.updated_at = user.last_login_at
-        user.consent = UserConsent(agree_terms, agree_privacy)
-        record.is_used = True
+            user.last_login_at = now_iso()
+            user.updated_at = user.last_login_at
+            user.consent = UserConsent(agree_terms, agree_privacy)
 
-        session = LoginSession(
-            session_id=generate_id("sess"),
-            user_id=user.user_id,
-            access_token=secrets.token_urlsafe(24),
-            refresh_token=secrets.token_urlsafe(24),
-            expires_at=iso_after(60 * 24),
-        )
-        SESSIONS_BY_ID[session.session_id] = session
+        economy.ensure_wallet(user.user_id)
+        economy.ensure_referral(user.user_id)
+        referral_applied = False
+        invite_code = str(body.get("inviteCode", "")).strip()
+        if is_new_user and invite_code:
+            try:
+                economy.redeem_referral(user.user_id, invite_code)
+                referral_applied = True
+            except ValueError:
+                pass
+        analytics.track("auth_login_success", user_id=user.user_id, props={"isNewUser": is_new_user})
+
+        session = self._issue_session(user.user_id)
 
         self._send(
             200,
@@ -414,18 +598,235 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "message": "登录成功",
                 "data": {
                     "isNewUser": is_new_user,
+                    "isGuest": user.is_guest,
                     "needCompanionCustomization": not user.profile.onboarding_completed,
+                    "referralApplied": referral_applied,
                     "user": user.to_dict(),
                     "session": session.to_dict(),
                 },
             },
         )
 
-    def handle_customize_appearance(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+    def handle_guest_login(self):
+        body = self._read_json()
+        quick_start = body.get("quickStart", True) is not False
+        phone = f"guest_{uuid.uuid4().hex[:10]}"
+        user = User(user_id=generate_id("usr"), phone=phone, is_guest=True)
+        user.last_login_at = now_iso()
+        user.updated_at = user.last_login_at
+        user.consent = UserConsent(True, True)
+
+        if quick_start:
+            lang = str(body.get("language", "en-US")).strip()
+            if lang not in SUPPORTED_LANGUAGE_OPTIONS:
+                lang = "en-US"
+            avatar_code = str(body.get("avatarCode", "kr_college")).strip()
+            if avatar_code not in SUPPORTED_AVATAR_CODES:
+                avatar_code = "kr_college"
+            nickname = str(body.get("nickname", "朋友")).strip()[:24] or "朋友"
+            avatar = SUPPORTED_AVATAR_CODES[avatar_code]
+            persona = AICompanionPersona(
+                persona_id=generate_id("persona"),
+                language=lang,
+                language_label=SUPPORTED_LANGUAGE_OPTIONS[lang],
+                accent=avatar["accent"],
+                avatar_code=avatar_code,
+                avatar_name=avatar["name"],
+                archetype=avatar["archetype"],
+                personality_tags=["gentle_kind"],
+                preferences={
+                    "hairColor": "black",
+                    "bodyType": "fit",
+                    "warmth": 70,
+                    "initiative": 65,
+                    "humor": 55,
+                    "possessiveness": 45,
+                    "voice": "kr_soft",
+                    "nickname": nickname,
+                },
+            )
+            user.profile.ai_companion = persona
+            user.profile.onboarding_completed = True
+
+        storage.save_account(user, None)
+        with STATE_LOCK:
+            USERS_BY_PHONE[phone] = user
+            USERS_BY_ID[user.user_id] = user
+
+        economy.ensure_wallet(user.user_id)
+        economy.ensure_referral(user.user_id)
+        referral_applied = False
+        invite_code = str(body.get("inviteCode", "")).strip()
+        if invite_code:
+            try:
+                economy.redeem_referral(user.user_id, invite_code)
+                referral_applied = True
+            except ValueError:
+                pass
+
+        analytics.track("auth_guest_start", user_id=user.user_id, props={"quickStart": quick_start})
+        if quick_start:
+            analytics.track("onboarding_quick_start", user_id=user.user_id, props={"source": "guest"})
+
+        session = self._issue_session(user.user_id)
+        self._send(
+            200,
+            {
+                "message": "游客模式已开启",
+                "data": {
+                    "isNewUser": True,
+                    "isGuest": True,
+                    "needCompanionCustomization": not user.profile.onboarding_completed,
+                    "referralApplied": referral_applied,
+                    "user": user.to_dict(),
+                    "session": session.to_dict(),
+                },
+            },
+        )
+
+    def handle_refresh_session(self):
+        body = self._read_json()
+        refresh_token = str(body.get("refreshToken", "")).strip()
+        if not refresh_token:
+            return self._send(400, {"message": "缺少 refreshToken"})
+        session = None
+        with STATE_LOCK:
+            for item in SESSIONS_BY_ID.values():
+                if item.refresh_token == refresh_token:
+                    session = item
+                    break
+        if session is None:
+            session = storage.find_session_by_refresh(refresh_token)
+        if not session or session.status != "active" or _is_expired(session.expires_at):
+            return self._send(401, {"message": "刷新令牌无效或已过期"})
+        session.access_token = secrets.token_urlsafe(24)
+        session.refresh_token = secrets.token_urlsafe(24)
+        session.expires_at = iso_after(60 * 24)
+        with STATE_LOCK:
+            SESSIONS_BY_ID[session.session_id] = session
+        storage.save_session(session)
+        self._send(200, {"message": "会话已刷新", "data": {"session": session.to_dict()}})
+
+    def handle_bind_phone(self, path: str):
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
+        if not user.is_guest:
+            return self._send(400, {"message": "当前账号已绑定手机号"})
+        body = self._read_json()
+        phone = str(body.get("phone", "")).strip()
+        code = str(body.get("code", "")).strip()
+        agree_terms = body.get("agreeTerms") is True
+        agree_privacy = body.get("agreePrivacy") is True
+        if len(phone) < 11 or not phone.isdigit():
+            return self._send(400, {"message": "手机号格式不正确"})
+        status, err = self._verify_otp_for_phone(phone, code, agree_terms, agree_privacy)
+        if err:
+            return self._send(status, err)
+        try:
+            storage.update_account_phone(user.user_id, phone)
+        except ValueError as error:
+            return self._send(409, {"message": str(error)})
+        old_phone = user.phone
+        with STATE_LOCK:
+            USERS_BY_PHONE.pop(old_phone, None)
+            user.phone = phone
+            user.is_guest = False
+            user.consent = UserConsent(agree_terms, agree_privacy)
+            user.updated_at = now_iso()
+            USERS_BY_PHONE[phone] = user
+        analytics.track("account_phone_bound", user_id=user.user_id)
+        self._send(200, {"message": "手机号绑定成功", "data": {"user": user.to_dict()}})
+
+    def handle_growth_config(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        self._send(200, {
+            "data": {
+                "experiments": analytics.assignments(user.user_id),
+                "wallet": economy.wallet_summary(user.user_id),
+                "referral": economy.referral_summary(user.user_id),
+                "subscription": economy.subscription_status(user.user_id),
+                "isGuest": user.is_guest,
+            }
+        })
+
+    def handle_growth_events(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        body = self._read_json()
+        raw_events = body.get("events")
+        if raw_events is None and "name" in body:
+            raw_events = [{"name": body.get("name"), "props": body.get("props")}]
+        if not isinstance(raw_events, list) or len(raw_events) > 20:
+            return self._send(400, {"message": "events 必须是长度不超过 20 的数组"})
+        accepted = 0
+        try:
+            for item in raw_events:
+                if not isinstance(item, dict):
+                    continue
+                analytics.track(item.get("name", ""), user_id=user.user_id, props=item.get("props"))
+                accepted += 1
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        self._send(200, {"data": {"accepted": accepted}})
+
+    def handle_growth_dashboard(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        query = parse_qs(urlparse(self.path).query)
+        raw_days = query.get("days", ["14"])[0]
+        try:
+            days = int(raw_days)
+        except ValueError:
+            days = 14
+        self._send(200, {"data": analytics.dashboard(days)})
+
+    def handle_referral_get(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        self._send(200, {"data": economy.referral_summary(user.user_id)})
+
+    def handle_referral_redeem(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        body = self._read_json()
+        try:
+            result = economy.redeem_referral(user.user_id, body.get("inviteCode", ""))
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        self._send(200, {"message": "邀请码绑定成功，双方各获得 150 心动值", "data": result})
+
+    def handle_share_card(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        body = self._read_json()
+        persona = self._get_or_create_persona(user)
+        state = storage.load_chat(user.user_id) or {}
+        offset = state.get("tzOffset", 480)
+        try:
+            card = economy.build_share_card(
+                user.user_id,
+                persona,
+                state,
+                str(body.get("kind", "profile")).strip(),
+                body.get("refId"),
+                chat.today(offset),
+            )
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        self._send(200, {"data": card})
+
+    def handle_customize_appearance(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
 
         body = self._read_json()
         mode = str(body.get("mode", "")).strip()
@@ -476,15 +877,15 @@ class JsonHandler(BaseHTTPRequestHandler):
         persona = self._get_or_create_persona(user)
         persona.avatar_name = avatar_name
         persona.appearance = appearance
+        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
         user.updated_at = now_iso()
 
         self._send(200, {"message": "外观定制已保存", "data": {"userId": user.user_id, "appearance": asdict(appearance)}})
 
     def handle_customize_personality(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
 
         body = self._read_json()
         preset_code = str(body.get("presetCode", "")).strip()
@@ -510,15 +911,15 @@ class JsonHandler(BaseHTTPRequestHandler):
         persona = self._get_or_create_persona(user)
         persona.personality_profile = personality
         persona.personality_tags = [preset_code]
+        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
         user.updated_at = now_iso()
 
         self._send(200, {"message": "性格定制已保存", "data": {"userId": user.user_id, "personality": asdict(personality)}})
 
     def handle_customize_companion(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
 
         body = self._read_json()
         language = str(body.get("language", "")).strip()
@@ -540,8 +941,13 @@ class JsonHandler(BaseHTTPRequestHandler):
             if value not in valid_tags:
                 valid_tags.append(value)
 
+        preferences = body.get("preferences")
+        if preferences is not None and not valid_preferences(preferences):
+            return self._send(400, {"message": "请检查外观、性格、声线和称呼"})
         avatar = SUPPORTED_AVATAR_CODES[avatar_code]
         persona = self._get_or_create_persona(user)
+        persona.preferences = preferences
+        USER_TRYON_PREVIEW_BY_USER.pop(user.user_id, None)
         persona.language = language
         persona.language_label = SUPPORTED_LANGUAGE_OPTIONS[language]
         persona.accent = avatar["accent"]
@@ -552,10 +958,16 @@ class JsonHandler(BaseHTTPRequestHandler):
         persona.customized_at = now_iso()
 
         user.profile.onboarding_completed = True
+        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
         user.updated_at = now_iso()
 
-        customize_record = AICompanionCustomizationRecord(record_id=generate_id("acr"), user_id=user.user_id, persona=persona)
+        customize_record = AICompanionCustomizationRecord(record_id=generate_id("acr"), user_id=user.user_id, persona=deepcopy(persona))
         AI_CUSTOMIZE_RECORDS_BY_USER.setdefault(user.user_id, []).append(customize_record)
+        analytics.track(
+            "onboarding_completed",
+            user_id=user.user_id,
+            props={"language": language, "avatarCode": avatar_code},
+        )
 
         self._send(
             200,
@@ -570,111 +982,33 @@ class JsonHandler(BaseHTTPRequestHandler):
             },
         )
 
-    def handle_chat_start(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+    def handle_chat(self, path: str):
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
-
+            return
+        action = path.rsplit("/", 1)[1]
         persona = self._get_or_create_persona(user)
-        companion_image_url = resolve_companion_image(persona)
-        personality_preview = "温柔陪伴"
-        if persona.personality_profile is not None:
-            personality_preview = persona.personality_profile.preset_name
-
-        session_id = generate_id("chat")
-        greeting = {
-            "messageId": generate_id("msg"),
-            "role": "assistant",
-            "text": "ねぇ、こっち見て。その笑顔、すごく可愛いよ。",
-            "translation": "呐，看着我。那个笑容，真的很可爱。",
-            "createdAt": now_iso(),
-        }
-
-        chat_session = {
-            "sessionId": session_id,
-            "userId": user.user_id,
-            "companion": {
-                "personaId": persona.persona_id,
-                "name": persona.avatar_name,
-                "imageUrl": companion_image_url,
-                "language": persona.language,
-                "accent": persona.accent,
-                "personalityPreview": personality_preview,
-            },
-            "uiMode": "communication",
-            "layout": {
-                "style": "full-screen-call",
-                "showLiveTag": True,
-                "showGlassOverlay": True,
-                "showBottomControls": True,
-            },
-            "todayVocab": [
-                {"word": "かわちい", "meaning": "Cute / Lovely (Slang)"},
-                {"word": "ね", "meaning": "Right? / Hey (Particle)"},
-                {"word": "推し", "meaning": "My Fave / Idol"},
-            ],
-            "messages": [greeting],
-            "createdAt": now_iso(),
-        }
-        CHAT_SESSIONS_BY_USER[user.user_id] = chat_session
-
-        self._send(200, {"message": "聊天已开始", "data": chat_session})
-
-    def handle_chat_message(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
-        if not user:
-            return self._send(404, {"message": "用户不存在"})
-        chat_session = CHAT_SESSIONS_BY_USER.get(user.user_id)
-        if not chat_session:
-            return self._send(400, {"message": "请先调用 /chat/start 开始聊天"})
-
-        body = self._read_json()
-        user_text = str(body.get("text", "")).strip()
-        if not user_text:
-            return self._send(400, {"message": "text 不能为空"})
-
-        persona = self._get_or_create_persona(user)
-        personality_hint = persona.archetype
-        if persona.personality_profile is not None:
-            personality_hint = persona.personality_profile.preset_name
-
-        assistant_text = MockChatAIClient.reply(
-            persona_name=persona.avatar_name,
-            personality_hint=personality_hint,
-            user_text=user_text,
-            language=persona.language,
+        body = self._read_json() if self.command == "POST" else {}
+        status, result = chat.handle(
+            user, persona, USER_WORN_ITEM_BY_USER.get(user.user_id),
+            "send" if action == "messages" else action, body,
         )
-
-        user_msg = {"messageId": generate_id("msg"), "role": "user", "text": user_text, "createdAt": now_iso()}
-        assistant_msg = {
-            "messageId": generate_id("msg"),
-            "role": "assistant",
-            "text": assistant_text,
-            "createdAt": now_iso(),
-        }
-        chat_session["messages"].append(user_msg)
-        chat_session["messages"].append(assistant_msg)
-
-        self._send(200, {"message": "发送成功", "data": {"userMessage": user_msg, "assistantMessage": assistant_msg}})
-
-    def handle_chat_session(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
-        if not user:
-            return self._send(404, {"message": "用户不存在"})
-        session = CHAT_SESSIONS_BY_USER.get(user.user_id)
-        if not session:
-            return self._send(404, {"message": "聊天会话不存在"})
-        self._send(200, {"data": session})
-
+        if status == 200 and action in ("preferences", "mood"):
+            for turn in CALL_SESSIONS_BY_USER.get(user.user_id, {}).get("turns", []):
+                if not result["data"]["prefs"]["mood"]:
+                    turn.pop("mood", None)
+                elif action == "mood" and turn["turnId"] == body.get("messageId"):
+                    turn["mood"] = body.get("mood")
+        if status == 200 and action == "clear":
+            CALL_SESSIONS_BY_USER.pop(user.user_id, None)
+        if status == 200:
+            result["data"]["companion"]["imageUrl"] = resolve_companion_image(persona)
+        self._send(status, result)
 
     def handle_closet_items(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
 
         category = "all"
         if "?" in self.path:
@@ -695,21 +1029,47 @@ class JsonHandler(BaseHTTPRequestHandler):
             return True
 
         worn_item_code = USER_WORN_ITEM_BY_USER.get(user.user_id)
+        owned = economy.owned_codes(user.user_id, CLOSET_ITEMS)
+        sub = economy.subscription_status(user.user_id)
+        hearts = economy.wallet_summary(user.user_id)["hearts"]
         rows = []
         for item in CLOSET_ITEMS:
             if not match(item):
                 continue
             row = dict(item)
             row["isWearing"] = item["itemCode"] == worn_item_code
+            row["isOwned"] = item["itemCode"] in owned
             rows.append(row)
 
-        self._send(200, {"data": {"category": category, "items": rows, "tabs": ["all", "free", "weekly_new", "rare"]}})
+        self._send(200, {
+            "data": {
+                "category": category,
+                "items": rows,
+                "tabs": ["all", "free", "weekly_new", "rare"],
+                "hearts": hearts,
+                "isVip": sub["active"],
+            }
+        })
+
+    def handle_closet_unlock(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        body = self._read_json()
+        item_code = str(body.get("itemCode", "")).strip()
+        item = next((x for x in CLOSET_ITEMS if x["itemCode"] == item_code), None)
+        if not item:
+            return self._send(404, {"message": "服装不存在"})
+        try:
+            result = economy.unlock_outfit(user.user_id, item)
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        self._send(200, {"message": "解锁成功", "data": {**result, "isOwned": True}})
 
     def handle_closet_try_on(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
 
         body = self._read_json()
         item_code = str(body.get("itemCode", "")).strip()
@@ -718,30 +1078,20 @@ class JsonHandler(BaseHTTPRequestHandler):
             return self._send(404, {"message": "服装不存在"})
 
         persona = self._get_or_create_persona(user)
-        persona_image_url = resolve_companion_image(persona)
-        render = MockTryOnClient.render_preview(
-            persona_image_url=persona_image_url,
-            cloth_asset_url=item["assetUrl"],
-            item_code=item_code,
-            user_id=user.user_id,
-        )
         preview = {
             "itemCode": item_code,
             "itemName": item["name"],
-            "previewImageUrl": render["previewImageUrl"],
-            "basePersonaImageUrl": render["basePersonaImageUrl"],
-            "clothAssetUrl": render["clothAssetUrl"],
-            "renderEngine": render["renderEngine"],
+            "avatarCode": persona.avatar_code,
+            "renderEngine": "nexis-layers-v1",
             "createdAt": now_iso(),
         }
         USER_TRYON_PREVIEW_BY_USER[user.user_id] = preview
         self._send(200, {"message": "试穿预览生成成功", "data": preview})
 
     def handle_closet_preview(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
 
         preview = USER_TRYON_PREVIEW_BY_USER.get(user.user_id)
         if not preview:
@@ -749,111 +1099,95 @@ class JsonHandler(BaseHTTPRequestHandler):
         self._send(200, {"data": preview})
 
     def handle_closet_wear(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
 
         body = self._read_json()
+        if "itemCode" in body and body["itemCode"] is None:
+            storage.save_account(user, None)
+            with STATE_LOCK:
+                USER_WORN_ITEM_BY_USER.pop(user.user_id, None)
+                USER_TRYON_PREVIEW_BY_USER.pop(user.user_id, None)
+            return self._send(200, {"data": {"userId": user.user_id, "wornItemCode": None}})
         item_code = str(body.get("itemCode", "")).strip()
         item = next((x for x in CLOSET_ITEMS if x["itemCode"] == item_code), None)
         if not item:
             return self._send(404, {"message": "服装不存在"})
 
-        USER_WORN_ITEM_BY_USER[user.user_id] = item_code
+        owned = economy.owned_codes(user.user_id, CLOSET_ITEMS)
+        if not item.get("isFree") and item_code not in owned:
+            hearts = economy.wallet_summary(user.user_id)["hearts"]
+            return self._send(402, {
+                "message": "请先使用心动值或开通 VIP 解锁该穿搭",
+                "data": {"itemCode": item_code, "heartCost": item["heartCost"], "hearts": hearts},
+            })
+
+        with STATE_LOCK:
+            USER_WORN_ITEM_BY_USER[user.user_id] = item_code
+        storage.save_account(user, item_code)
         user.updated_at = now_iso()
         self._send(200, {"message": "穿戴成功", "data": {"userId": user.user_id, "wornItemCode": item_code, "wornItemName": item["name"]}})
 
 
     def handle_call_start(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
 
         persona = self._get_or_create_persona(user)
-        call_session = {
-            "sessionId": generate_id("call"),
-            "userId": user.user_id,
-            "status": "active",
-            "mcp": {
-                "provider": "mock-mcp-llm",
-                "model": "mock-realtime-language-v1",
-                "transport": "http-stream-simulated",
-            },
-            "learningLanguage": persona.language,
-            "companion": {
-                "name": persona.avatar_name,
-                "imageUrl": resolve_companion_image(persona),
-            },
-            "turns": [],
-            "vocabTimeline": [],
-            "startedAt": now_iso(),
-        }
-        CALL_SESSIONS_BY_USER[user.user_id] = call_session
-        self._send(200, {"message": "实时通话已开始", "data": call_session})
+        state = storage.load_chat(user.user_id)
+        body = self._read_json()
+        if not state or body.get("sessionId") != state["sessionId"]:
+            return self._send(409, {"message": "请先打开当前聊天"})
+        call = dict(sessionId=generate_id("call"), chatId=state["sessionId"], status="active",
+                    learningLanguage=persona.language, turns=[], vocabTimeline=[], startedAt=now_iso(),
+                    owner=_session.session_id, transport="device-speech")
+        CALL_SESSIONS_BY_USER[user.user_id] = call
+        self._send(200, {"data": {"sessionId": call["sessionId"], "startedAt": call["startedAt"]}})
 
     def handle_call_stream_turn(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, login = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
-        session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session or session.get("status") != "active":
-            return self._send(400, {"message": "请先开始实时通话"})
-
+            return
+        call = CALL_SESSIONS_BY_USER.get(user.user_id)
         body = self._read_json()
-        transcript = str(body.get("transcript", "")).strip()
-        is_final = bool(body.get("isFinal", True))
-        if not transcript:
-            return self._send(400, {"message": "transcript 不能为空"})
-
-        persona = self._get_or_create_persona(user)
-        assistant_reply = MockMCPRealtimeLLM.infer_reply(
-            user_text=transcript,
-            persona_name=persona.avatar_name,
-            learning_language=persona.language,
-        )
-        vocab_items = MockMCPRealtimeLLM.extract_vocab(text=transcript + " " + assistant_reply)
-
-        turn = {
-            "turnId": generate_id("turn"),
-            "userTranscript": transcript,
-            "assistantReply": assistant_reply,
-            "isFinal": is_final,
-            "createdAt": now_iso(),
-        }
-        session["turns"].append(turn)
-
-        for item in vocab_items:
-            session["vocabTimeline"].append({
-                "term": item["term"],
-                "meaning": item["meaning"],
-                "lang": item["lang"],
-                "type": item["type"],
-                "turnId": turn["turnId"],
-                "capturedAt": now_iso(),
-            })
-
-        self._send(
-            200,
-            {
-                "message": "实时回合处理成功",
-                "data": {
-                    "turn": turn,
-                    "assistantDelta": assistant_reply,
-                    "newVocab": vocab_items,
-                },
-            },
-        )
+        if (not call or call["status"] != "active" or call["owner"] != login.session_id
+                or call["sessionId"] != body.get("sessionId")):
+            return self._send(409, {"message": "通话已结束，请重新接通"})
+        if body.get("isFinal", True) is not True:
+            return self._send(200, {"data": {"isFinal": False}})
+        client_id = body.get("clientId")
+        if not isinstance(client_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", client_id):
+            return self._send(400, {"message": "缺少有效的通话轮次编号"})
+        previous = next((t for t in call["turns"] if t["clientId"] == client_id), None)
+        if previous:
+            if previous["userTranscript"] != str(body.get("transcript", "")).strip():
+                return self._send(409, {"message": "通话轮次编号已使用"})
+            return self._send(200, {"data": {"turn": previous}})
+        status, result = chat.handle(user, self._get_or_create_persona(user),
+                                     USER_WORN_ITEM_BY_USER.get(user.user_id), "send", {
+            "text": body.get("transcript"), "sessionId": call["chatId"],
+            "clientId": call["sessionId"] + "_" + client_id, "useModel": body.get("useModel") is True,
+        })
+        if status != 200:
+            return self._send(status, result)
+        msg = result["data"]["userMessage"]
+        reply = result["data"]["assistantMessage"]
+        turn = dict(turnId=msg["messageId"], clientId=client_id, userTranscript=msg["text"],
+                    assistantReply=reply["text"], translation=reply["translation"], mood=msg.get("mood"),
+                    correction=msg["correction"], engine=reply["engine"], isFinal=True, createdAt=now_iso())
+        call["turns"].append(turn)
+        vocab = Vocabulary.extract_vocab(text=msg["text"] + " " + reply["text"])
+        call["vocabTimeline"].extend({**item, "turnId": turn["turnId"], "capturedAt": now_iso()} for item in vocab)
+        self._send(200, {"data": {"turn": turn, "newVocab": vocab}})
 
     def handle_call_vocab_summary(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
         session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session:
+        if not session or session["owner"] != _session.session_id:
             return self._send(404, {"message": "通话会话不存在"})
 
         uniq = {}
@@ -863,26 +1197,36 @@ class JsonHandler(BaseHTTPRequestHandler):
         self._send(200, {"data": {"sessionId": session["sessionId"], "items": list(uniq.values()), "count": len(uniq)}})
 
     def handle_call_session(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
         session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session:
+        if not session or session["owner"] != _session.session_id:
             return self._send(404, {"message": "通话会话不存在"})
-        self._send(200, {"data": session})
+        self._send(200, {"data": {k: v for k, v in session.items() if k != "owner"}})
 
     def handle_call_end(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
         session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session:
-            return self._send(404, {"message": "通话会话不存在"})
-        session["status"] = "ended"
-        session["endedAt"] = now_iso()
-        self._send(200, {"message": "通话已结束", "data": {"sessionId": session["sessionId"], "status": session["status"], "endedAt": session["endedAt"]}})
+        body = self._read_json()
+        if not session or session["sessionId"] != body.get("sessionId") or session["owner"] != _session.session_id:
+            return self._send(409, {"message": "找不到当前通话"})
+        if session["status"] == "active":
+            session.update(status="ended", endedAt=now_iso())
+            state = storage.load_chat(user.user_id)
+            if session["turns"] and state and state["sessionId"] == session["chatId"]:
+                seconds = max(0, int((_utc_now() - _parse_iso8601(session["startedAt"])).total_seconds()))
+                companion.add_event(state, dict(id=session["sessionId"], kind="call", at=session["endedAt"],
+                                                seconds=seconds, turns=len(session["turns"])))
+                storage.save_chat(user.user_id, state)
+                analytics.track(
+                    "voice_call_completed",
+                    user_id=user.user_id,
+                    props={"seconds": seconds, "turns": len(session["turns"])},
+                )
+        self._send(200, {"data": {"sessionId": session["sessionId"], "status": "ended", "endedAt": session["endedAt"]}})
 
     def handle_main_tabs(self):
         self._send(
@@ -897,10 +1241,9 @@ class JsonHandler(BaseHTTPRequestHandler):
         )
 
     def handle_vip_plans(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
 
         self._send(
             200,
@@ -909,27 +1252,48 @@ class JsonHandler(BaseHTTPRequestHandler):
                     "entry": {"tab": "me", "module": "vip"},
                     "currency": {"symbol": "¥", "code": "CNY", "displayName": "人民币"},
                     "plans": VIP_PLANS,
+                    "subscription": economy.subscription_status(user.user_id),
+                    "vipValueAnchor": analytics.variant(user.user_id, "vip_value_anchor"),
+                    "hearts": economy.wallet_summary(user.user_id)["hearts"],
                     "cta": "立即开启心动时刻",
                 }
             },
         )
 
-    def handle_records(self, path: str):
-        user_id = self._extract_user_id_from_path(path)
-        user = USERS_BY_ID.get(user_id or "")
+    def handle_vip_subscribe(self, path: str):
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
+        body = self._read_json()
+        plan_code = str(body.get("planCode", "")).strip()
+        billing_cycle = str(body.get("billingCycle", "monthly")).strip()
+        try:
+            result = economy.subscribe(user.user_id, plan_code, billing_cycle)
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        msg = "7 天免费试用已开启" if billing_cycle == "trial" else "VIP 权益已开通"
+        self._send(200, {"message": msg, "data": result})
+
+    def handle_records(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
         rows = [x.to_dict() for x in AI_CUSTOMIZE_RECORDS_BY_USER.get(user.user_id, [])]
         self._send(200, {"data": rows})
 
-    def handle_get_user(self, user_id: str):
-        user = USERS_BY_ID.get(user_id)
+    def handle_get_user(self, path: str):
+        user, _session = self._require_user_auth(path)
         if not user:
-            return self._send(404, {"message": "用户不存在"})
+            return
         self._send(200, {"data": user.to_dict()})
 
 
 if __name__ == "__main__":
-    server = HTTPServer(("0.0.0.0", 8000), JsonHandler)
-    print("Demo server running at http://0.0.0.0:8000")
-    server.serve_forever()
+    host = os.getenv("NEXIS_HOST", "127.0.0.1")
+    server = ThreadingHTTPServer((host, 8000), JsonHandler)
+    print(f"Demo server running at http://{host}:8000", flush=True)
+    worker = push.start_worker()
+    try:
+        server.serve_forever()
+    finally:
+        worker.set()

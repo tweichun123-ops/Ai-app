@@ -1,0 +1,665 @@
+"""Exercise the real HTTP handler against a disposable local server."""
+from contextlib import redirect_stdout
+from datetime import datetime, timezone
+from http.client import HTTPConnection
+from http.server import HTTPServer
+import io
+import json
+import os
+import re
+import threading
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import demo_server as app
+
+
+class DemoTest(unittest.TestCase):
+    def setUp(self):
+        for store in (app.USERS_BY_PHONE, app.USERS_BY_ID, app.CODES_BY_PHONE,
+                      app.SESSIONS_BY_ID, app.USER_WORN_ITEM_BY_USER, app.CALL_SESSIONS_BY_USER,
+                      app.USER_TRYON_PREVIEW_BY_USER, app.AI_CUSTOMIZE_RECORDS_BY_USER):
+            store.clear()
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, NEXIS_DEMO_OTP="1", NEXIS_CHAT_URL="",
+                                     NEXIS_DB=os.path.join(directory, "demo.sqlite3"),
+                                     NEXIS_WEB_ORIGINS="http://localhost:8081"))
+        self.server = HTTPServer(("127.0.0.1", 0), app.JsonHandler)
+        thread = threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True)
+        thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.token = ""
+        self.phone = "10000000001"
+
+    def request(self, path, data=None, status=200):
+        conn = HTTPConnection(*self.server.server_address, timeout=3)
+        headers = {"Authorization": "Bearer " + self.token} if self.token else {}
+        try:
+            conn.request("GET" if data is None else "POST", "/api/" + path,
+                         None if data is None else json.dumps(data), headers)
+            response = conn.getresponse()
+            body = json.loads(response.read())
+            self.assertEqual(response.status, status, body)
+            return body.get("data", {})
+        finally:
+            conn.close()
+
+    def code(self):
+        log = io.StringIO()
+        with redirect_stdout(log):
+            data = self.request("auth/send-code", {"phone": self.phone})
+        self.assertEqual(data["delivery"], "demo_console")
+        self.assertNotIn("code", data)
+        return re.search(r"code=(\d{6})", log.getvalue())[1]
+
+    def login(self):
+        data = self.request("auth/login", {"phone": self.phone, "code": self.code(),
+                                          "agreeTerms": True, "agreePrivacy": True})
+        self.token = data["session"]["access_token"]
+        self.user = "users/" + data["user"]["user_id"]
+        return data
+
+    def customize(self, nickname, status=200):
+        return self.request(self.user + "/companion-customization", {
+            "language": "ko-KR", "avatarCode": "gentle_researcher",
+            "personalityTags": ["gentle_kind"],
+            "preferences": dict(hairColor="brown", bodyType="fit", warmth=60,
+                                initiative=60, humor=55, possessiveness=45,
+                                voice="kr_soft", nickname=nickname),
+        }, status)
+
+    def test_no_implicit_otp(self):
+        os.environ.pop("NEXIS_DEMO_OTP")
+        self.request("auth/send-code", {"phone": self.phone}, 503)
+        self.assertFalse(app.CODES_BY_PHONE)
+
+    def test_code_cooldown_consent_reuse_and_expiry(self):
+        code = self.code()
+        self.request("auth/send-code", {"phone": self.phone}, 429)
+        data = dict(phone=self.phone, code=code, agreePrivacy=True, agreeTerms="false")
+        self.request("auth/login", data, 400)
+        data["agreeTerms"] = True
+        self.request("auth/login", data)
+        self.request("auth/login", data, 401)
+        self.phone = "10000000002"
+        data.update(phone=self.phone, code=self.code())
+        app.CODES_BY_PHONE[self.phone].expires_at = app.iso_after(-1)
+        self.request("auth/login", data, 401)
+
+    def test_routes_session_and_scope(self):
+        self.login()
+        self.request(self.user + "/call/sesion", status=404)
+        self.request(self.user + "/x/closet/items", status=404)
+        self.request(self.user + "/x/closet/wear", {}, 404)
+        self.request("users/other/closet/items", status=403)
+        self.request(self.user + "/logout", {})
+        self.request(self.user, status=401)
+        self.token = ""
+        self.request(self.user + "/closet/items", status=401)
+
+    def test_history_and_validation(self):
+        self.assertTrue(self.login()["needCompanionCustomization"])
+        self.customize("桃")
+        self.customize("   ", 400)
+        self.customize("新称呼")
+        records = self.request(self.user + "/customization-records")
+        self.assertEqual([r["persona"]["preferences"]["nickname"] for r in records], ["桃", "新称呼"])
+
+    def test_try_on_is_separate_from_wear_and_relogin(self):
+        self.login()
+        self.customize("桃")
+        closet = self.user + "/closet/"
+        items = self.request(closet + "items")["items"]
+        first, second = [dict(itemCode=x["itemCode"]) for x in items[:2]]
+        self.request(closet + "wear", first)
+        self.request(closet + "try-on", second)
+        self.assertEqual(self.request(closet + "preview")["itemCode"], second["itemCode"])
+        self.request(closet + "wear", dict(itemCode="unknown"), 404)
+        self.request(self.user + "/logout", {})
+        app.CODES_BY_PHONE[self.phone].sent_at = app.iso_after(-2)
+        data = self.login()
+        self.assertFalse(data["needCompanionCustomization"])
+        self.assertEqual(data["user"]["profile"]["ai_companion"]["preferences"]["nickname"], "桃")
+        self.assertEqual([i["isWearing"] for i in self.request(closet + "items")["items"]], [True, False, False, False])
+        self.phone = "10000000002"
+        self.login()
+        self.assertFalse(any(i["isWearing"] for i in self.request(self.user + "/closet/items")["items"]))
+
+    def test_browser_origin(self):
+        for origin in ["http://localhost:8081", "https://other.invalid"]:
+            conn = HTTPConnection(*self.server.server_address, timeout=3)
+            conn.request("OPTIONS", "/api/auth/login", headers={"Origin": origin})
+            response = conn.getresponse()
+            self.assertEqual(response.status, 204)
+            self.assertEqual(response.getheader("Access-Control-Allow-Origin"),
+                             origin if origin.startswith("http://localhost") else None)
+            conn.close()
+
+    def chat(self, action, data=None, status=200):
+        return self.request(self.user + "/chat/" + action, data, status)
+
+    def test_chat_scope_and_idempotence(self):
+        self.login()
+        self.chat("session", status=404)
+        session = self.chat("start", {})
+        self.assertEqual(session["sessionId"], self.chat("start", {})["sessionId"])
+        self.assertEqual(len(session["messages"]), 1)
+        for invalid in (" ", 42, None, "a" * 1001):
+            self.chat("messages", {"text": invalid}, 400)
+        msg = {"text": "I go to school yesterday.", "clientId": "retry"}
+        first = self.chat("messages", msg)
+        self.assertEqual(first["userMessage"]["correction"]["corrected"], "I went to school yesterday.")
+        second = self.chat("messages", msg)
+        self.assertEqual(first["messages"], second["messages"])
+        self.assertEqual(second["bond"]["gain"], 0)
+        self.assertEqual(second["bond"]["points"], 3)
+        self.chat("messages", {**msg, "text": "changed"}, 400)
+        first_path = self.user
+        self.phone = "10000000002"
+        self.login()
+        for action in ("messages", "remember", "forget", "clear"):
+            self.request(first_path + "/chat/" + action, {}, 403)
+        self.request(first_path + "/chat/session", status=403)
+        self.assertEqual(self.chat("start", {})["bond"]["points"], 0)
+
+    def test_restart_reload_profile_and_memories(self):
+        self.login()
+        self.customize("小桃")
+        self.request(self.user + "/closet/wear", {"itemCode": "suit_midnight_date"})
+        self.chat("start", {})
+        self.chat("remember", {"text": "I like iced coffee."})
+        original = self.chat("messages", {"text": "How are you?"})
+        user = self.user
+        for store in (app.USERS_BY_PHONE, app.USERS_BY_ID, app.CODES_BY_PHONE,
+                      app.SESSIONS_BY_ID, app.USER_WORN_ITEM_BY_USER):
+            store.clear()
+        self.assertEqual(self.chat("session")["companion"]["worn"], "suit_midnight_date")
+        self.request(self.user + "/logout", {})
+        self.chat("session", status=401)
+        login = self.login()
+        self.assertEqual(self.user, user)
+        self.assertFalse(login["isNewUser"])
+        self.assertFalse(login["needCompanionCustomization"])
+        self.assertEqual(login["user"]["profile"]["ai_companion"]["preferences"]["nickname"], "小桃")
+        resumed = self.chat("start", {})
+        self.assertEqual(resumed["messages"], original["messages"])
+        self.assertEqual(resumed["companion"]["worn"], "suit_midnight_date")
+        self.assertEqual(resumed["bond"]["points"], 3)
+        self.assertEqual(resumed["memories"], original["memories"])
+
+    def test_memory_control_context_and_clear(self):
+        self.login()
+        old = self.chat("start", {})["sessionId"]
+        self.chat("messages", {"text": "I like tea."})
+        self.assertFalse(self.chat("session")["memories"])
+        item = self.chat("remember", {"text": "I like tea."})["memories"][0]
+        self.chat("remember", {"text": "I LIKE TEA."}, 400)
+        self.chat("remember", {"text": "a" * 161}, 400)
+        self.chat("remember", {"text": "I like coffee.", "memoryId": item["id"]})
+        new = self.chat("clear", {"sessionId": old})
+        self.assertNotEqual(old, new["sessionId"])
+        self.assertEqual(len(new["messages"]), 1)
+        self.assertEqual(new["bond"]["points"], 3)
+        self.chat("messages", {"text": "Late message", "sessionId": old}, 409)
+        recall = self.chat("messages", {"text": "What do you remember about me?"})
+        self.assertIn("coffee", recall["assistantMessage"]["text"])
+        self.chat("forget", {"memoryId": item["id"]})
+        with patch("coach.respond", return_value=("Hi", "你好", None, "offline")) as reply:
+            data = self.chat("messages", {"text": "Hello"})
+            self.assertEqual(reply.call_args.args[2:4], ([], []))
+            self.assertFalse(data["memories"])
+        self.chat("forget", {"memoryId": item["id"]}, 400)
+
+    def test_bond_caps_duplicates_and_day_rollover(self):
+        self.login()
+        with patch("chat.today", return_value="2026-01-01"):
+            self.chat("start", {})
+            for text, expected in [("!", 0), ("Hi", 3), ("HI!!", 0), ("你好", 2)]:
+                self.assertEqual(self.chat("messages", {"text": text})["bond"]["gain"], expected)
+            for i in range(45):
+                result = self.chat("messages", {"text": f"Hello {i}"})
+            self.assertEqual(result["bond"]["points"], 30)
+            self.assertEqual(result["bond"]["level"], 3)
+            self.assertEqual(len(result["messages"]), 81)
+        with patch("chat.today", return_value="2026-01-02"):
+            bond = self.chat("messages", {"text": "Hi"})["bond"]
+            self.assertEqual((bond["points"], bond["earned"]), (33, 3))
+
+    def test_provider_opt_in_payload_and_fallback(self):
+        self.login()
+        self.chat("start", {})
+        self.chat("remember", {"text": "Coffee"})
+        answer = {"reply": "Nice!", "translation": "不错！",
+                  "correction": {"corrected": "I like it.", "reason": "主谓一致"}}
+        env = dict(NEXIS_CHAT_URL="https://model.invalid/v1/chat/completions",
+                   NEXIS_CHAT_MODEL="test", NEXIS_CHAT_KEY="test-key", NEXIS_LOCAL_AI="0")
+        with patch.dict(os.environ, **env), patch("coach.build_opener") as opener:
+            self.chat("messages", {"text": "A test"})
+            opener.assert_not_called()
+            stream = opener.return_value.open.return_value.__enter__.return_value
+            stream.read.return_value = json.dumps({"choices": [{"message": {"content": json.dumps(answer)}}]}).encode()
+            turn = self.chat("messages", {"text": "I likes it.", "useModel": True})
+            self.assertEqual(turn["assistantMessage"]["engine"], "model")
+            self.assertEqual(turn["userMessage"]["correction"], answer["correction"])
+            req = opener.return_value.open.call_args.args[0]
+            self.assertEqual(req.get_header("Authorization"), "Bearer test-key")
+            self.assertIn(b"Coffee", req.data)
+            self.assertNotIn(self.phone.encode(), req.data)
+            self.assertNotIn(self.token.encode(), req.data)
+            stream.read.return_value = b'{}'
+            result = self.chat("messages", {"text": "Hello", "useModel": True})
+            self.assertEqual(result["assistantMessage"]["engine"], "fallback")
+            opener.return_value.open.side_effect = TimeoutError()
+            result = self.chat("messages", {"text": "I am agree", "useModel": True})
+            self.assertEqual(result["userMessage"]["correction"]["corrected"], "I agree")
+
+    def test_grammar_avoids_common_false_positives(self):
+        from coach import correction
+        for text in ("Does she have coffee?", "Did he go?", "Did I go yesterday?", "I am like my father.", "I went home yesterday.", "我喜欢散步。"):
+            self.assertIsNone(correction(text))
+        self.assertEqual(correction("He go to school yesterday.")["corrected"], "He went to school yesterday.")
+        self.assertEqual(correction("She don't like tea.")["corrected"], "She doesn't like tea.")
+        self.assertEqual(correction("I want practice English.")["corrected"], "I want to practice English.")
+
+    def test_mood_detection_override_and_opt_out(self):
+        self.login()
+        self.chat("start", {})
+        for text, mood in (("I am not tired.", None), ("Are you happy?", None),
+                           ("我现在很紧张", "anxious"), ("I feel sad, but now I am happy", "happy"),
+                           ("好累", "tired"), ("😢", "sad"), ("I am furious", "angry")):
+            msg = self.chat("messages", {"text": text})["userMessage"]
+            self.assertEqual(msg["mood"], mood)
+        change = {"messageId": msg["messageId"], "mood": "happy"}
+        self.chat("mood", {**change, "mood": "unknown"}, 400)
+        self.chat("mood", change)
+        self.assertEqual(self.chat("session")["messages"][-2]["mood"], "happy")
+        self.chat("preferences", {"mood": "false"}, 400)
+        off = self.chat("preferences", {"mood": False})
+        self.assertTrue(all("mood" not in m for m in off["messages"]))
+        self.chat("mood", change, 400)
+        self.assertIsNone(self.chat("messages", {"text": "I'm tired."})["userMessage"]["mood"])
+
+    def test_daily_welcome_quiet_hours_dismiss_and_preferences(self):
+        self.login()
+        self.customize("小桃")
+
+        def visit(day, hour):
+            with patch("companion.datetime") as clock:
+                clock.now.return_value = datetime(2026, 3, day, hour, tzinfo=timezone.utc)
+                return self.chat("start", {"offsetMinutes": 480})["welcome"]
+
+        self.assertIsNone(visit(1, 14))  # 22:00
+        self.assertIsNone(visit(1, 22))
+        morning = visit(1, 23)
+        self.assertIn("早上好，小桃", morning["text"])
+        self.assertEqual(visit(2, 0), morning)
+        self.chat("dismiss", {})
+        self.assertIsNone(visit(2, 9))
+        self.chat("messages", {"text": "I am excited!"})
+        self.assertIn("好消息", visit(3, 10)["text"])
+        self.chat("preferences", {"greetings": False})
+        self.assertIsNone(visit(4, 1))
+        self.assertEqual(self.chat("session")["bond"]["points"], 3)
+
+    def test_timeline_pin_memory_milestone_and_clear(self):
+        self.login()
+        initial = self.chat("start", {})["timeline"]
+        self.assertEqual([e["kind"] for e in initial], ["first"])
+        self.chat("pin", {"messageId": "missing"}, 400)
+        for i in range(4):
+            reply = self.chat("messages", {"text": f"Let's talk {i}"})
+        pin = {"messageId": reply["userMessage"]["messageId"]}
+        self.chat("pin", pin)
+        self.chat("pin", pin)
+        note = self.chat("remember", {"text": "Coffee"})["memories"][0]
+        edited = self.chat("remember", {"memoryId": note["id"], "text": "Tea"})
+        self.assertEqual([e["text"] for e in edited["timeline"] if e["kind"] == "note"], ["Tea"])
+        self.chat("forget", {"memoryId": note["id"]})
+        self.chat("clear", {})
+        events = self.chat("session")["timeline"]
+        self.assertCountEqual([e["kind"] for e in events], ["first", "level", "pin"])
+        self.assertIn(initial[0], events)
+        saved = next(e for e in events if e["kind"] == "pin")
+        self.assertEqual(saved["reply"], reply["assistantMessage"]["text"])
+        self.assertNotIn(saved, self.chat("unpin", pin)["timeline"])
+
+    def test_voice_partial_final_retry_and_hangup(self):
+        self.login()
+        chat_id = self.chat("start", {})["sessionId"]
+        path = self.user + "/call/"
+        self.request(path + "start", {"sessionId": "stale"}, 409)
+        call_id = self.request(path + "start", {"sessionId": chat_id})["sessionId"]
+        call = {"sessionId": call_id}
+        endpoint = path + "stream-turn"
+        self.request(endpoint, {**call, "transcript": "I go", "isFinal": False})
+        self.assertEqual(len(self.chat("session")["messages"]), 1)
+        self.request(endpoint, {**call, "transcript": "no ID"}, 400)
+        data = dict(**call, clientId="turn1", isFinal=True, transcript=" I go to school yesterday. ")
+        turn = self.request(endpoint, data)["turn"]
+        self.assertEqual(turn["correction"]["corrected"], "I went to school yesterday.")
+        self.assertEqual(self.request(endpoint, data)["turn"], turn)
+        self.request(endpoint, {**data, "transcript": "other"}, 409)
+        self.assertEqual(self.chat("session")["bond"]["points"], 3)
+        self.request(endpoint, {**data, "clientId": "turn2", "transcript": "I am tired"})
+        self.assertEqual(self.request(path + "session")["turns"][-1]["mood"], "tired")
+        self.chat("preferences", {"mood": False})
+        self.assertNotIn("mood", self.request(path + "session")["turns"][-1])
+        self.request(path + "end", call)
+        self.request(path + "end", call)
+        self.request(endpoint, data, 409)
+        history = self.chat("session")
+        self.assertEqual(len(history["messages"]), 5)
+        self.assertEqual([e["turns"] for e in history["timeline"] if e["kind"] == "call"], [2])
+
+    def test_voice_isolation_empty_call_and_clear(self):
+        self.login()
+        path = self.user + "/call/"
+        start = {"sessionId": self.chat("start", {})["sessionId"]}
+        old = self.request(path + "start", start)
+        self.request(path + "end", old)
+        self.assertEqual(len(self.chat("session")["timeline"]), 1)
+        new = self.request(path + "start", start)
+        self.request(path + "end", old, 409)
+        self.assertNotIn("owner", self.request(path + "session"))
+        app.CODES_BY_PHONE.clear()  # Simulate a second device after the OTP cooldown.
+        self.login()
+        self.request(path + "session", status=404)
+        self.request(path + "vocab-summary", status=404)
+        self.request(path + "end", new, 409)
+        self.request(path + "stream-turn", {**new, "clientId": "1", "transcript": "hello"}, 409)
+        latest = self.request(path + "start", start)
+        self.chat("clear", start)
+        self.request(path + "end", latest, 409)
+        self.assertEqual(len(self.chat("session")["timeline"]), 1)
+
+    def test_remote_push_opt_in_scope_and_logout(self):
+        self.login()
+        url = self.user + "/push"
+        registration = dict(token="ExpoPushToken[testing_only]", hour=20, offsetMinutes=480)
+        with patch.dict(os.environ, NEXIS_EXPO_PUSH="0"):
+            self.request(url, registration, 400)
+            self.assertEqual(self.request(url), {"available": False, "hour": None})
+        with patch.dict(os.environ, NEXIS_EXPO_PUSH="1"):
+            for invalid in (dict(hour=23), dict(offsetMinutes=999), dict(token="https://example.com")):
+                self.request(url, {**registration, **invalid}, 400)
+            self.assertEqual(self.request(url, registration), {"available": True, "hour": 20})
+            self.request("users/other/push", {"hour": None}, 403)
+            self.assertIsNone(self.request(url, {"hour": None})["hour"])
+            self.request(url, registration)
+            self.request(self.user + "/logout", {})
+            self.request(url, status=401)
+            self.assertIsNone(app.push.status(self.user.split("/")[-1])["hour"])
+
+    @patch.dict(os.environ, NEXIS_EXPO_PUSH="1")
+    def test_remote_push_local_window_receipt_and_dedup(self):
+        self.login()
+        url = self.user + "/push"
+        registration = dict(token="ExponentPushToken[testing_only]", hour=8, offsetMinutes=480)
+        self.request(url, registration)
+        self.chat("start", {})
+        self.chat("remember", {"text": "private memory"})
+        with patch("push.post") as post:
+            post.return_value = [{"status": "ok", "id": "ticket"}]
+            for hour, minute in ((23, 59), (0, 15)):
+                app.push.dispatch(datetime(2026, 5, 2, hour, minute, tzinfo=timezone.utc))
+            post.assert_not_called()
+            now = datetime(2026, 5, 3, 0, 1, tzinfo=timezone.utc)
+            app.push.dispatch(now)
+            app.push.dispatch(now)
+            post.assert_called_once()
+            self.assertEqual(post.call_args.args[0], "send")
+            message = post.call_args.args[1][0]
+            self.assertEqual(message["to"], registration["token"])
+            self.assertNotIn("private memory", str(message))
+            self.assertNotIn(self.phone, str(message))
+            post.return_value = {"ticket": {"status": "error", "details": {"error": "DeviceNotRegistered"}}}
+            app.push.dispatch(now.replace(minute=17))
+            post.assert_called_with("getReceipts", {"ids": ["ticket"]})
+            self.assertIsNone(self.request(url)["hour"])
+
+    @patch.dict(os.environ, NEXIS_EXPO_PUSH="1")
+    def test_push_recent_chat_and_timeout(self):
+        self.login()
+        self.request(self.user + "/push", dict(token="ExpoPushToken[testing_only]", hour=13, offsetMinutes=0))
+        self.chat("start", {})
+        with patch("chat.now_iso", return_value="2026-05-01T12:48:00Z"):
+            self.chat("messages", {"text": "Hello"})
+        with patch("push.post", side_effect=TimeoutError) as post:
+            now = datetime(2026, 5, 1, 13, 0, tzinfo=timezone.utc)
+            app.push.dispatch(now)
+            post.assert_not_called()
+            app.push.dispatch(now.replace(day=2))
+            app.push.dispatch(now.replace(day=2, minute=5))
+            post.assert_called_once()
+            self.request(self.user + "/push", {"hour": None})
+            app.push.dispatch(now.replace(day=3))
+            post.assert_called_once()
+
+    def test_layered_outfits_and_restore_original(self):
+        self.login()
+        self.customize("晨")
+        self.chat("start", {})
+        url = self.user + "/closet/"
+        worn = None
+        for item in self.request(url + "items")["items"]:
+            change = {"itemCode": item["itemCode"]}
+            preview = self.request(url + "try-on", change)
+            self.assertEqual(preview["avatarCode"], "gentle_researcher")
+            self.assertEqual(preview["renderEngine"], "nexis-layers-v1")
+            self.assertEqual(self.chat("session")["companion"]["worn"], worn)
+            if not item["isOwned"]:
+                self.request(url + "wear", change, 402)
+                app.economy.award(self.user.split("/")[-1], item["heartCost"], "test_unlock", item["itemCode"])
+                self.request(url + "unlock", change)
+            self.request(url + "wear", change)
+            worn = change["itemCode"]
+            self.assertEqual(self.chat("session")["companion"]["worn"], worn)
+        self.request(url + "wear", {}, 404)
+        self.request(url + "wear", {"itemCode": None})
+        self.assertIsNone(self.chat("session")["companion"]["worn"])
+        self.assertIsNone(app.storage.restore(self.phone)[1])
+        self.request(url + "preview", status=404)
+
+    def test_journey_progress_retry_and_keepsake(self):
+        self.login()
+        first = self.chat("start", {})
+        begin = self.chat("journey", {})
+        self.assertEqual(begin["practiced"], 0)
+        self.assertNotIn("pattern", begin["trips"][0]["lines"][0])
+        self.chat("journey", dict(trip="train", step=2, text="Let's visit the lighthouse."), 400)
+        self.chat("journey", dict(trip=[], step=True, text="Hi"), 400)
+        self.chat("journey", dict(trip="train", step=0, text=""), 400)
+        ticket = dict(trip="train", step=0, text="Two tickets, please!")
+        wrong = self.chat("journey", {**ticket, "text": "Yesterday I go to school."})
+        self.assertFalse(wrong["exercise"]["matched"])
+        self.assertIn("went", wrong["exercise"]["fix"]["corrected"])
+        self.chat("journey", ticket)
+        self.assertEqual(self.chat("journey", ticket)["practiced"], 1)
+        self.chat("journey", dict(trip="train", step=1, text="I'd prefer an aisle seat."))
+        last = dict(trip="train", step=2, text="Let's visit the lighthouse.")
+        end = self.chat("journey", last)
+        self.assertEqual(end["trips"][0]["card"][0], "灯塔来信")
+        self.assertEqual(end["messages"], first["messages"])
+        self.assertEqual(end["bond"]["points"], 0)
+        repeat = self.chat("journey", {**last, "text": "Let's go to the beach."})
+        self.assertEqual(end["timeline"], repeat["timeline"])
+        self.assertEqual(len([e for e in end["timeline"] if e["kind"] == "trip"]), 1)
+        self.assertEqual(self.chat("clear", {})["practiced"], 3)
+        self.chat("journey", {**ticket, "sessionId": first["sessionId"]}, 409)
+        self.assertNotIn(ticket["text"], str(app.storage.load_chat(self.user.split("/")[-1])))
+        self.phone = "10000000002"
+        self.login()
+        self.assertEqual(self.chat("start", {})["practiced"], 0)
+
+    def test_journey_samples_all_work_and_no_unearned_progress(self):
+        self.login()
+        self.chat("start", {})
+        data = self.chat("journey", {})
+        for trip in data["trips"]:
+            for i, line in enumerate(trip["lines"]):
+                step = dict(trip=trip["key"], step=i)
+                miss = self.chat("journey", {**step, "text": "Not sure."})
+                self.assertFalse(miss["exercise"]["matched"])
+                data = self.chat("journey", {**step, "text": line["sample"]})
+                self.assertTrue(data["exercise"]["matched"], line)
+        self.assertEqual(data["practiced"], 9)
+        self.assertEqual([x["card"][0] for x in data["trips"]], ["潮汐邮戳", "窗上的小画", "周末的约定"])
+
+    def test_review_schedule_retries_and_legacy_account(self):
+        self.login()
+        self.chat("start", {})
+        ticket = dict(trip="train", step=0, text="Two tickets, please!")
+        with patch("chat.today", return_value="2026-03-01") as clock:
+            miss = self.chat("journey", {**ticket, "text": "Not sure."})
+            self.assertTrue(miss["growth"]["rows"][0]["retry"])
+            first = self.chat("journey", ticket)
+            self.assertEqual(first["growth"]["rows"][0]["due"], "2026-03-02")
+            self.assertFalse(first["growth"]["rows"][0]["retry"])
+            self.assertNotIn("reviewed", self.chat("journey", ticket)["exercise"])
+            for count, (day, due) in enumerate([(2, "2026-03-04"), (4, "2026-03-08"), (9, None)], 1):
+                clock.return_value = f"2026-03-{day:02}"
+                miss = self.chat("journey", {**ticket, "text": "Not sure."})
+                row = miss["growth"]["rows"][0]
+                self.assertTrue(row["retry"] and row["ready"])
+                self.assertEqual(row["reviews"], count - 1)
+                ok = self.chat("journey", ticket)
+                self.assertTrue(ok["exercise"]["reviewed"])
+                repeat = self.chat("journey", ticket)
+                self.assertEqual(repeat["practiced"], 1)
+                row = repeat["growth"]["rows"][0]
+                self.assertEqual((row["reviews"], row["due"], row["ready"]), (count, due, False))
+            user = self.user.split("/")[-1]
+            old = app.storage.load_chat(user)
+            old.pop("practice")
+            app.storage.save_chat(user, old)
+            row = self.chat("journey", {})["growth"]["rows"][0]
+            self.assertTrue(row["passed"] and row["ready"])
+            self.assertIsNone(row["last"])
+            self.assertTrue(self.chat("journey", ticket)["exercise"]["reviewed"])
+
+    def test_dates_require_progress_and_preserve_story(self):
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        hero = "gentle_researcher"
+        theme = dict(action="theme", hero=hero, scene="tokyo")
+        first = dict(action="choose", hero=hero, scene="tokyo", stage=0, option=1)
+        second = dict(first, stage=1, path=1, option=0)
+        start = self.chat("journey", {})
+        self.assertNotIn("intro", start["growth"]["dates"][0])
+        self.chat("journey", theme, 400)
+        self.chat("journey", first, 400)
+        for trip in start["trips"]:
+            for i, line in enumerate(trip["lines"]):
+                data = self.chat("journey", dict(trip=trip["key"], step=i, text=line["sample"]))
+        self.assertEqual([d["unlocked"] for d in data["growth"]["dates"]], [True, False, False])
+        self.chat("journey", dict(first, scene="paris"), 400)
+        self.chat("journey", dict(first, option=True), 400)
+        self.chat("journey", second, 400)
+        for idx, key in enumerate(["tokyo", "paris", "coast"]):
+            self.chat("journey", dict(first, scene=key))
+            self.chat("journey", dict(first, scene=key, option=0), 400)
+            self.chat("journey", dict(second, scene=key, path=0), 400)
+            partial = self.chat("journey", {})["growth"]["dates"][idx]
+            self.assertEqual(partial["choices"], [1])
+            self.assertIn("小桃", partial["letter"])
+            self.assertNotIn("card", partial)
+            done = self.chat("journey", dict(second, scene=key))
+            retry = self.chat("journey", dict(second, scene=key))
+            self.assertEqual(done["growth"], retry["growth"])
+            self.assertEqual(done["timeline"], retry["timeline"])
+            self.assertEqual(sum(t["score"] for t in done["growth"]["hero"]["traits"]), idx + 1)
+            self.assertEqual(done["growth"]["dates"][idx]["trait"], ("体贴", "主动", "体贴")[idx])
+            if idx < 2:
+                card = done["growth"]["dates"][idx]["card"]
+                self.assertIn(card[0], done["growth"]["dates"][idx + 1]["letter"])
+        self.assertEqual(done["growth"]["stage"], "我们的地图")
+        self.assertEqual(sum(e["kind"] == "date" for e in done["timeline"]), 3)
+        self.chat("journey", theme)
+        self.assertEqual(self.chat("clear", {})["scene"], "tokyo")
+        self.assertEqual(self.chat("journey", {})["growth"]["visited"], 3)
+        self.assertIsNone(self.chat("journey", dict(theme, scene=None))["scene"])
+        self.assertEqual(self.chat("session")["bond"]["points"], 0)
+
+    def test_character_choices_switching_and_daily_limits(self):
+        self.login()
+        self.chat("start", {})
+        start = self.chat("journey", {})["growth"]
+        code = start["hero"]["code"]
+        daily = dict(action="accompany", hero=code, option=1, day=start["day"])
+        self.chat("journey", dict(daily, day="1990-01-01"), 400)
+        self.chat("journey", dict(daily, option=False), 400)
+        day = self.chat("journey", daily)
+        self.assertEqual(day, self.chat("journey", daily))
+        self.chat("journey", dict(daily, option=0), 400)
+        self.assertEqual(day["growth"]["hero"]["tendency"], "主动")
+        self.assertTrue(day["growth"]["dates"][0]["unlocked"])
+        self.assertIn("路线", day["growth"]["dates"][0]["letter"])
+        self.assertEqual(day["practiced"], 0)
+        self.chat("journey", dict(action="theme", scene="tokyo", hero=code))
+        self.chat("journey", dict(trip="train", step=0, text="Two tickets, please!"))
+        self.customize("小桃")
+        self.chat("journey", daily, 400)
+        new = self.chat("journey", {})
+        self.assertIsNone(new["scene"])
+        self.assertEqual(new["practiced"], 1)
+        self.assertEqual(new["growth"]["hero"]["days"], 0)
+        self.assertFalse(any(m["kind"] == "hero" for m in new["timeline"]))
+        self.chat("journey", dict(daily, hero="gentle_researcher", option=2))
+        self.assertFalse(any(m["kind"] == "level" for m in self.chat("messages", {"text": "Hi!"})["timeline"]))
+        self.request(self.user + "/companion-customization", {
+            "language": "en-US", "avatarCode": code, "personalityTags": ["gentle_kind"]})
+        back = self.chat("journey", {})
+        self.assertEqual(back["growth"]["hero"], day["growth"]["hero"])
+        self.assertEqual(back["scene"], "tokyo")
+        self.phone = "10000000002"
+        self.login()
+        self.chat("start", {})
+        self.assertEqual(self.chat("journey", {})["growth"]["hero"]["days"], 0)
+
+    def test_thirty_days_without_english_and_unlocked_diaries(self):
+        self.login()
+        self.customize("小桃")
+        self.chat("start", {})
+        code = "gentle_researcher"
+        with patch("chat.today") as clock:
+            for n in range(1, 31):
+                clock.return_value = f"2026-05-{n:02}"
+                step = dict(action="accompany", hero=code, day=clock.return_value, option=n % 3)
+                data = self.chat("journey", step)
+                growth = data["growth"]
+                pages = growth["hero"]["chapters"]
+                self.assertEqual(sum(bool(p["text"]) for p in pages),
+                                 sum(p["need"] <= n + growth["visited"] for p in pages))
+                self.assertEqual([d["unlocked"] for d in growth["dates"]], [True, n >= 7, n >= 21])
+                if n in (1, 7):
+                    key = "tokyo" if n == 1 else "paris"
+                    choice = dict(action="choose", scene=key, hero=code, stage=0, option=0)
+                    self.chat("journey", choice)
+                    self.chat("journey", dict(choice, stage=1, path=0))
+            self.assertEqual(data["practiced"], 0)
+            self.assertEqual(sum(m["kind"] == "hero" for m in data["timeline"]), 5)
+
+    def test_all_mobile_diaries_and_branch_endings(self):
+        import growth
+        import hero
+        self.assertEqual(set(hero.ARCS), set(app.MOBILE_TEMPLATES))
+        self.assertEqual(len({situation for situation, choices in hero.DAYS if len(choices) == 3}), 30)
+        self.assertEqual(len({page for title, pages in hero.ARCS.values() for page in pages}), 30)
+        endings = set()
+        for key in growth.DATES:
+            for route in range(2):
+                for option in range(2):
+                    record = {"days": 21, "dates": {}}
+                    for previous in growth.DATES:
+                        if previous == key:
+                            break
+                        record["dates"][previous] = dict(at="2026-02-01", choices=[0, 0])
+                    choice = dict(action="choose", scene=key, stage=0, option=route)
+                    growth.choose(record, 0, choice)
+                    growth.choose(record, 0, dict(choice, stage=1, option=option, path=route))
+                    endings.add(growth.ending(key, record["dates"][key])[0])
+                    self.assertEqual(sum(record["scores"]), 1)
+        self.assertEqual(len(endings), 12)

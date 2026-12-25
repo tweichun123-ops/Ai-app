@@ -72,54 +72,17 @@
 
 该接口会把语言/形象标签定稿，并设置 `onboarding_completed=true`。
 
-## 4) 开始聊天（通讯样式）
+## 4) 聊天与共同回忆
 
-### 开始聊天
+所有用户接口由 Bearer 令牌鉴权。先 POST `/api/users/{user_id}/chat/start`，用返回的 sessionId 发送后续请求。GET `/api/users/{user_id}/chat/session` 可恢复聊天内容、偏好、记忆本、亲密度、问候与时间线。完整写入接口见[移动端说明](../mobile/README.md)。
 
-`POST /api/users/{user_id}/chat/start`
+## 5) 回复和形象
 
-返回：
-
-- `uiMode=communication`
-- `layout.style=full-screen-call`
-- `companion.imageUrl`：优先使用用户定制形象
-  - 上传模式：`uploaded_photo_url`
-  - AI 生成模式：`generated_image_url`
-  - 都没有时：回落默认 avatar 图
-- `todayVocab`：词汇卡片数据
-- `messages`：首条欢迎语（含翻译）
-
-### 发送消息
-
-`POST /api/users/{user_id}/chat/messages`
-
-```json
-{
-  "text": "你今天想教我什么？"
-}
-```
-
-当前由 `MockChatAIClient` 生成回复（先写死）。
-
-### 获取会话
-
-`GET /api/users/{user_id}/chat/session`
-
-## 5) Mock AI API（先写死）
-
-- 图像：`MockAIImageClient`
-- 对话：`MockChatAIClient`
-
-后续替换真实供应商时，可仅替换这两个类。
+聊天与通话的最终转写共用 chat.py 和 coach.py。默认使用本地规则，也可使用本机 Qwen 或主动启用配置好的兼容模型。移动端通过模板编号显示随包立绘，衣橱与通话、聊天共用随包的服装图层和角色定位数据。
 
 ## 6) 运行
 
-```bash
-cd backend
-python3 demo_server.py
-```
-
-服务地址：`http://localhost:8000`
+在仓库根目录执行 `python scripts/preview.py --local-ai`。仅需规则回复时去掉 --local-ai。登录使用终端验证码，详见[预览指南](../README.md)。
 
 ## 7) APP 主页面 Tab 与 VIP（人民币）
 
@@ -182,13 +145,7 @@ python3 demo_server.py
 }
 ```
 
-服务端会基于已创建形象生成试穿预览（当前 mock）：
-
-- 先解析人物底图：
-  - 上传照片优先
-  - 其次 AI 生成图
-  - 否则默认 avatar
-- 与所选服装素材合成，返回 `previewImageUrl`
+试穿返回 avatarCode、itemCode、itemName、renderEngine 和 createdAt，客户端用 nexis-layers-v1 组合本地素材。旧版模拟的 previewImageUrl、basePersonaImageUrl、clothAssetUrl 与服装列表的 assetUrl 已移除。试穿不更改当前穿搭。
 
 ### 获取最近一次试穿预览
 
@@ -204,58 +161,37 @@ python3 demo_server.py
 }
 ```
 
-用于将该服装标记为当前穿戴，衣橱列表会同步显示 `isWearing=true`。
+用于将该服装标记为当前穿戴，衣橱列表会同步显示 `isWearing=true`。显式传入 `{"itemCode":null}` 恢复初始造型并清除预览。省略字段仍会报错。
 
 
-## 9) 语言学习核心：MCP 风格实时通话交互（Demo）
+## 9) 设备语音通话
 
-你提到的核心诉求是：**通话中实时与大模型交互，并实时整理常见词汇/俚语**。这版 demo 提供了可落地的后端接口形态（先 mock，后续替换真实 MCP/Realtime LLM）。
+接口前缀为 `/api/users/{user_id}/call/`，需登录。每个账号保留最近一次通话的内存状态，只有发起通话的登录会话可以继续或读取。新通话替换旧通话，清空聊天会使通话失效。服务端不接收音频文件。
 
-### 9.1 开始实时通话
+| 方法 | 路径末段 | 行为 |
+| --- | --- | --- |
+| POST | start | 传入聊天的 sessionId，返回通话专用的 sessionId 和 startedAt |
+| POST | stream-turn | 传入通话 sessionId、clientId、transcript、isFinal 和 useModel，按轮返回完整回复 |
+| GET | session | 读取通话的 turns、vocabTimeline 及状态 |
+| GET | vocab-summary | 按内置词表对本次通话中出现的词汇去重 |
+| POST | end | 传入通话 sessionId。至少有一轮完成时添加时长及轮次摘要，重复结束不会重复记录 |
 
-`POST /api/users/{user_id}/call/start`
-
-返回里会包含：
-
-- `mcp.provider/model/transport`（模拟 MCP 接入信息）
-- `learningLanguage`（跟随当前形象语言）
-- `companion.imageUrl`（当前形象图）
-
-### 9.2 实时上传语音转写并获取 AI 回合
-
-`POST /api/users/{user_id}/call/stream-turn`
+示例请求体用于 stream-turn。clientId 每轮唯一，重试时保持不变，最长 48 位，限英文字母、数字、下划线和连字符。
 
 ```json
 {
-  "transcript": "今天学到一个词 kawaii",
-  "isFinal": true
+  "sessionId": "call_example",
+  "clientId": "turn_1",
+  "transcript": "I go to school yesterday.",
+  "isFinal": true,
+  "useModel": false
 }
 ```
 
-返回：
+移动端仅提交最终转写。isFinal 为 false 时仅确认收到，不写入历史、不计分、不调用模型。最终结果在 data.turn 中返回 userTranscript、assistantReply、translation、correction、mood 和 engine。新轮次还返回 data.newVocab。过期通话或同一轮次编号对应不同文本会返回 409。
 
-- `assistantDelta`：AI 实时回复文本（demo 模拟）
-- `newVocab`：该回合识别出的词汇/俚语（如 `kawaii`, `rizz`, `lit`）
-- `turn`：本轮回合记录
+## 10) 远程推送订阅
 
-### 9.3 获取通话会话与词汇总结
+GET 和 POST `/api/users/{user_id}/push` 均要求对应账号的 Bearer 令牌。GET 仅返回 available、hour，不返回设备令牌。POST 传 token、hour 和 offsetMinutes 注册或更新一个 Expo 设备。hour 只允许 8、13、20，时区偏移以分钟表示，东八区传 480。传 `{"hour":null}` 可退订，即使后台发送功能已关闭也可操作。
 
-- `GET /api/users/{user_id}/call/session`
-- `GET /api/users/{user_id}/call/vocab-summary`
-
-`vocab-summary` 会去重聚合整场通话的高频词/俚语，方便前端做“今日学习卡片”。
-
-### 9.4 结束通话
-
-`POST /api/users/{user_id}/call/end`
-
-### 9.5 如何接入真实 MCP/Realtime LLM（后续）
-
-当前 demo 的 `MockMCPRealtimeLLM` 是占位实现。替换真实能力时，建议：
-
-1. 将 `infer_reply` 替换为真实实时模型流式推理。
-2. 将 `extract_vocab` 替换为：
-   - 规则 + 词典 + 小模型分类
-   - 或单独调用结构化抽取模型输出 JSON。
-3. 在 `stream-turn` 里增加 token streaming（SSE / WebSocket）。
-4. 在 `vocabTimeline` 中追加难度、词性、例句、收藏状态等字段。
+本机通知和网页通知在客户端调度。远程订阅由后端单独保存。每分钟检查，选定小时的前 15 分钟内最多尝试发送一次。若近 30 分钟有聊天则跳过当天邀约。网络超时不盲目重发。收到 DeviceNotRegistered 会删除对应订阅。切换时区后需更新远程推送时间。

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 import uuid
 
@@ -13,7 +13,7 @@ AppearanceMode = Literal["ai_generate", "upload_photo"]
 
 
 def now_iso() -> str:
-    return datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def generate_id(prefix: str) -> str:
@@ -57,6 +57,9 @@ class AICompanionPersona:
     appearance: AIAppearanceConfig | None = None
     personality_profile: AIPersonalityConfig | None = None
     customized_at: str = field(default_factory=now_iso)
+    # Optional for the original iOS and API clients.
+    preferences: dict | None = None
+
     def to_dict(self) -> dict:
         return asdict(self)
 
@@ -89,6 +92,7 @@ class User:
     last_login_at: str | None = None
     profile: UserProfile = field(default_factory=UserProfile)
     consent: UserConsent | None = None
+    is_guest: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -102,6 +106,7 @@ class VerificationCode:
     channel: Literal["sms"] = "sms"
     expires_at: str = ""
     is_used: bool = False
+    attempts: int = 0
     sent_at: str = field(default_factory=now_iso)
 
     def to_dict(self) -> dict:
