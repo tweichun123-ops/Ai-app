@@ -1,3 +1,4 @@
+import type { Cue } from './articulation';
 import * as Speech from 'expo-speech';
 import { Listener, Stop, problem } from './voiceTypes';
 
@@ -40,11 +41,14 @@ export function listen(language: string, events: Listener): Stop {
   return stop;
 }
 
-export function read(text: string, language: string, pitch: number, rate: number, done: (ok: boolean) => void): Stop {
+export function read(text: string, language: string, pitch: number, rate: number, done: (ok: boolean) => void, cue: Cue): Stop {
   let active = true;
   const finish = (ok: boolean) => { if (active) { active = false; done(ok); } };
   try {
-    Speech.speak(text, { language, pitch, rate, onDone: () => finish(true),
+    Speech.speak(text, { language, pitch, rate,
+      onStart: () => { if (active) cue(0); },
+      onBoundary: ({ charIndex }: { charIndex: number }) => { if (active) cue(charIndex); },
+      onDone: () => finish(true),
       onError: () => finish(false), onStopped: () => finish(false) });
   } catch { finish(false); }
   return () => { active = false; void Speech.stop().catch(() => {}); };

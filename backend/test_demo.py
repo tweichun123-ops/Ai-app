@@ -371,3 +371,87 @@ class DemoTest(unittest.TestCase):
         self.chat("clear", start)
         self.request(path + "end", latest, 409)
         self.assertEqual(len(self.chat("session")["timeline"]), 1)
+
+    def test_remote_push_opt_in_scope_and_logout(self):
+        self.login()
+        url = self.user + "/push"
+        registration = dict(token="ExpoPushToken[testing_only]", hour=20, offsetMinutes=480)
+        with patch.dict(os.environ, NEXIS_EXPO_PUSH="0"):
+            self.request(url, registration, 400)
+            self.assertEqual(self.request(url), {"available": False, "hour": None})
+        with patch.dict(os.environ, NEXIS_EXPO_PUSH="1"):
+            for invalid in (dict(hour=23), dict(offsetMinutes=999), dict(token="https://example.com")):
+                self.request(url, {**registration, **invalid}, 400)
+            self.assertEqual(self.request(url, registration), {"available": True, "hour": 20})
+            self.request("users/other/push", {"hour": None}, 403)
+            self.assertIsNone(self.request(url, {"hour": None})["hour"])
+            self.request(url, registration)
+            self.request(self.user + "/logout", {})
+            self.request(url, status=401)
+            self.assertIsNone(app.push.status(self.user.split("/")[-1])["hour"])
+
+    @patch.dict(os.environ, NEXIS_EXPO_PUSH="1")
+    def test_remote_push_local_window_receipt_and_dedup(self):
+        self.login()
+        url = self.user + "/push"
+        registration = dict(token="ExponentPushToken[testing_only]", hour=8, offsetMinutes=480)
+        self.request(url, registration)
+        self.chat("start", {})
+        self.chat("remember", {"text": "private memory"})
+        with patch("push.post") as post:
+            post.return_value = [{"status": "ok", "id": "ticket"}]
+            for hour, minute in ((23, 59), (0, 15)):
+                app.push.dispatch(datetime(2026, 5, 2, hour, minute, tzinfo=timezone.utc))
+            post.assert_not_called()
+            now = datetime(2026, 5, 3, 0, 1, tzinfo=timezone.utc)
+            app.push.dispatch(now)
+            app.push.dispatch(now)
+            post.assert_called_once()
+            self.assertEqual(post.call_args.args[0], "send")
+            message = post.call_args.args[1][0]
+            self.assertEqual(message["to"], registration["token"])
+            self.assertNotIn("private memory", str(message))
+            self.assertNotIn(self.phone, str(message))
+            post.return_value = {"ticket": {"status": "error", "details": {"error": "DeviceNotRegistered"}}}
+            app.push.dispatch(now.replace(minute=17))
+            post.assert_called_with("getReceipts", {"ids": ["ticket"]})
+            self.assertIsNone(self.request(url)["hour"])
+
+    @patch.dict(os.environ, NEXIS_EXPO_PUSH="1")
+    def test_push_recent_chat_and_timeout(self):
+        self.login()
+        self.request(self.user + "/push", dict(token="ExpoPushToken[testing_only]", hour=13, offsetMinutes=0))
+        self.chat("start", {})
+        with patch("chat.now_iso", return_value="2026-05-01T12:48:00Z"):
+            self.chat("messages", {"text": "Hello"})
+        with patch("push.post", side_effect=TimeoutError) as post:
+            now = datetime(2026, 5, 1, 13, 0, tzinfo=timezone.utc)
+            app.push.dispatch(now)
+            post.assert_not_called()
+            app.push.dispatch(now.replace(day=2))
+            app.push.dispatch(now.replace(day=2, minute=5))
+            post.assert_called_once()
+            self.request(self.user + "/push", {"hour": None})
+            app.push.dispatch(now.replace(day=3))
+            post.assert_called_once()
+
+    def test_layered_outfits_and_restore_original(self):
+        self.login()
+        self.customize("晨")
+        self.chat("start", {})
+        url = self.user + "/closet/"
+        worn = None
+        for item in self.request(url + "items")["items"]:
+            change = {"itemCode": item["itemCode"]}
+            preview = self.request(url + "try-on", change)
+            self.assertEqual(preview["avatarCode"], "gentle_researcher")
+            self.assertEqual(preview["renderEngine"], "nexis-layers-v1")
+            self.assertEqual(self.chat("session")["companion"]["worn"], worn)
+            self.request(url + "wear", change)
+            worn = change["itemCode"]
+            self.assertEqual(self.chat("session")["companion"]["worn"], worn)
+        self.request(url + "wear", {}, 404)
+        self.request(url + "wear", {"itemCode": None})
+        self.assertIsNone(self.chat("session")["companion"]["worn"])
+        self.assertIsNone(app.storage.restore(self.phone)[1])
+        self.request(url + "preview", status=404)

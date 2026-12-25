@@ -78,7 +78,7 @@
 
 ## 5) 回复和形象
 
-聊天与通话的最终转写共用 chat.py 和 coach.py。默认使用本地规则，也可使用本机 Qwen 或主动启用配置好的兼容模型。移动端通过模板编号显示随包立绘，衣橱继续使用可换装的 SVG。
+聊天与通话的最终转写共用 chat.py 和 coach.py。默认使用本地规则，也可使用本机 Qwen 或主动启用配置好的兼容模型。移动端通过模板编号显示随包立绘，衣橱与通话、聊天共用随包的服装图层和角色定位数据。
 
 ## 6) 运行
 
@@ -145,13 +145,7 @@
 }
 ```
 
-服务端会基于已创建形象生成试穿预览（当前 mock）：
-
-- 先解析人物底图：
-  - 上传照片优先
-  - 其次 AI 生成图
-  - 否则默认 avatar
-- 与所选服装素材合成，返回 `previewImageUrl`
+试穿返回 avatarCode、itemCode、itemName、renderEngine 和 createdAt，客户端用 nexis-layers-v1 组合本地素材。旧版模拟的 previewImageUrl、basePersonaImageUrl、clothAssetUrl 与服装列表的 assetUrl 已移除。试穿不更改当前穿搭。
 
 ### 获取最近一次试穿预览
 
@@ -167,7 +161,7 @@
 }
 ```
 
-用于将该服装标记为当前穿戴，衣橱列表会同步显示 `isWearing=true`。
+用于将该服装标记为当前穿戴，衣橱列表会同步显示 `isWearing=true`。显式传入 `{"itemCode":null}` 恢复初始造型并清除预览。省略字段仍会报错。
 
 
 ## 9) 设备语音通话
@@ -195,3 +189,9 @@
 ```
 
 移动端仅提交最终转写。isFinal 为 false 时仅确认收到，不写入历史、不计分、不调用模型。最终结果在 data.turn 中返回 userTranscript、assistantReply、translation、correction、mood 和 engine。新轮次还返回 data.newVocab。过期通话或同一轮次编号对应不同文本会返回 409。
+
+## 10) 远程推送订阅
+
+GET 和 POST `/api/users/{user_id}/push` 均要求对应账号的 Bearer 令牌。GET 仅返回 available、hour，不返回设备令牌。POST 传 token、hour 和 offsetMinutes 注册或更新一个 Expo 设备。hour 只允许 8、13、20，时区偏移以分钟表示，东八区传 480。传 `{"hour":null}` 可退订，即使后台发送功能已关闭也可操作。
+
+本机通知和网页通知在客户端调度。远程订阅由后端单独保存。每分钟检查，选定小时的前 15 分钟内最多尝试发送一次。若近 30 分钟有聊天则跳过当天邀约。网络超时不盲目重发。收到 DeviceNotRegistered 会删除对应订阅。切换时区后需更新远程推送时间。

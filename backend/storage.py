@@ -18,6 +18,9 @@ def database():
             db.execute("""CREATE TABLE IF NOT EXISTS accounts (
                 phone TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, created_at TEXT,
                 persona TEXT, worn TEXT, chat TEXT)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS deliveries (
+                user_id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, hour INTEGER NOT NULL,
+                offset INTEGER NOT NULL, day TEXT NOT NULL DEFAULT '', ticket TEXT, sent_at REAL)""")
             yield db
     finally:
         db.close()

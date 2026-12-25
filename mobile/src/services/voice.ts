@@ -1,3 +1,4 @@
+import type { Cue } from './articulation';
 import { Listener, Stop, problem } from './voiceTypes';
 
 type BrowserRecognition = {
@@ -41,7 +42,7 @@ export function listen(language: string, events: Listener): Stop {
   return stop;
 }
 
-export function read(text: string, language: string, pitch: number, rate: number, done: (ok: boolean) => void): Stop {
+export function read(text: string, language: string, pitch: number, rate: number, done: (ok: boolean) => void, cue: Cue): Stop {
   if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
     done(false);
     return () => {};
@@ -61,6 +62,8 @@ export function read(text: string, language: string, pitch: number, rate: number
     clearTimeout(timeout);
     done(ok);
   }
+  utterance.onstart = () => { if (active) cue(0); };
+  utterance.onboundary = e => { if (active) cue(e.charIndex); };
   utterance.onend = () => finish(true);
   utterance.onerror = () => finish(false);
   try { speech.speak(utterance); } catch { finish(false); }

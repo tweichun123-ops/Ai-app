@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MOBILE = ROOT / "mobile"
 sys.path.insert(0, str(ROOT / "backend"))
 from demo_server import JsonHandler
+import push
 
 
 def main():
@@ -26,7 +27,7 @@ def main():
         NEXIS_DEMO_OTP="1",
         EXPO_NO_TELEMETRY="1",
     )
-    required = ("expo", "expo-speech", "expo-speech-recognition")
+    required = ("expo", "expo-speech", "expo-speech-recognition", "expo-notifications", "expo-asset")
     if "--install" in sys.argv or any(not (MOBILE / "node_modules" / dep).is_dir() for dep in required):
         subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=MOBILE, check=True)
     subprocess.run([npm, "run", "export:web", "--", "--max-workers", "3"], cwd=MOBILE, check=True)
@@ -34,6 +35,7 @@ def main():
     model = local_ai(npm) if "--local-ai" in sys.argv else nullcontext()
     with model, HTTPServer(("127.0.0.1", 8000), JsonHandler) as api, \
             ThreadingHTTPServer(("127.0.0.1", 8081), static) as web:
+        worker = push.start_worker()
         Thread(target=api.serve_forever, daemon=True).start()
         print("Open http://127.0.0.1:8081/ — demo codes appear here. Ctrl+C to stop.", flush=True)
         try:
@@ -41,6 +43,7 @@ def main():
         except KeyboardInterrupt:
             pass
         finally:
+            worker.set()
             api.shutdown()
 
 

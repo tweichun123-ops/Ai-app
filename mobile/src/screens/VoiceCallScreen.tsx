@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Character } from '../components/Character';
 import { useAccount } from '../services/session';
+import { articulation, Mouth } from '../services/articulation';
 import { listen, read } from '../services/voice';
 import { errorText } from '../services/api';
 import { RootStackParamList } from '../types/navigation';
@@ -21,6 +22,7 @@ export function VoiceCallScreen({ route, navigation }: Props) {
   const { chatId, useModel } = route.params;
   const inset = useSafeAreaInsets();
   const [phase, setPhase] = useState<Phase>('idle');
+  const [mouth, setMouth] = useState<Mouth>('rest');
   const [partial, setPartial] = useState('');
   const [turn, setTurn] = useState<VoiceTurn>();
   const [error, setError] = useState('');
@@ -79,13 +81,16 @@ export function VoiceCallScreen({ route, navigation }: Props) {
     const rev = revision.current;
     transition('speaking');
     const [pitch, rate] = stylesByVoice[profile!.voice] ?? stylesByVoice.jp_cool;
-    capture.current = read(value, lang, pitch, rate, ok => {
+    const lips = articulation(value, rate, setMouth);
+    const cancel = read(value, lang, pitch, rate, ok => {
+      lips.stop();
       if (!valid(rev)) return;
       if (!ok) return pause('系统未能朗读。可以查看字幕，或检查设备的朗读设置。');
       if (!resume) return pause();
       // Finish playback before reopening the mic to avoid transcribing the device.
       delay.current = setTimeout(() => { if (valid(rev)) hear(); }, 350);
-    });
+    }, lips.cue);
+    capture.current = () => { lips.stop(); cancel(); };
   }
 
   async function submit(value: string, resume: boolean) {
@@ -181,7 +186,8 @@ export function VoiceCallScreen({ route, navigation }: Props) {
           <Text style={s.meta}>{lang}  ·  {clock}</Text>
         </View>
         <ScrollView contentContainerStyle={s.thread} keyboardShouldPersistTaps="handled">
-          <View style={s.art}><Character profile={profile!} /></View>
+          <View style={s.art}><Character profile={profile!} outfit={route.params.outfit}
+            mouth={mouth} mood={turn?.mood} listening={phase === 'listening'} /></View>
           <Text accessibilityLiveRegion="polite" style={s.phase}>{phases[phase]}</Text>
           {!live && phase !== 'leaving' && <Text style={s.note}>
             接通后，系统会把你的话转成文字，再朗读搭档的回复。系统语音服务可能联网。Nexis 只保存对话文字，不保存录音。{useModel ? '文字会发送给当前模型。' : '当前使用离线练习回复。'}

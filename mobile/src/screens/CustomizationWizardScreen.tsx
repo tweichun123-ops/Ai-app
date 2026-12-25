@@ -192,7 +192,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
             <Text style={styles.previewTitle}>形象预览</Text>
             <View style={styles.previewImage}><Character profile={profile} /></View>
             {step === 1 && <>
-              <Text style={styles.previewMeta}>换装形象 · 发色与体型</Text>
+              <Text style={styles.previewMeta}>发色与体型示意</Text>
               <View style={styles.previewImage}><Portrait profile={profile} /></View>
             </>}
             <Text style={styles.previewName}>{selectedTemplate.label}</Text>

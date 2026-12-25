@@ -1,3 +1,4 @@
+import type { Registration, RemoteStatus } from './invites';
 import type { ChatAction, Conversation, VoiceTurn } from '../types/chat';
 import { Platform } from 'react-native';
 import { CustomizationProfile } from '../types/customization';
@@ -67,6 +68,8 @@ export function userApi(login: Login, onExpired: () => void) {
     }
   }
   return {
+    owner: login.user.user_id,
+    push: (body?: Registration) => call<RemoteStatus>('push', body),
     customize({ language, template, ...preferences }: CustomizationProfile) {
       const tags = [
         preferences.warmth >= 60 && 'gentle_kind',
@@ -85,7 +88,7 @@ export function userApi(login: Login, onExpired: () => void) {
     hangUp: (sessionId: string) => call('call/end', { sessionId }),
     items: () => call<{ items: Outfit[] }>('closet/items'),
     preview: (itemCode: string) => call<{ itemCode: string }>('closet/try-on', { itemCode }),
-    wear: (itemCode: string) => call<{ wornItemCode: string }>('closet/wear', { itemCode }),
+    wear: (itemCode: string | null) => call<{ wornItemCode: string | null }>('closet/wear', { itemCode }),
     logout: () => call('logout', {}),
   };
 }

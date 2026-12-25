@@ -30,11 +30,24 @@ iOS 和 Android 通过 expo-speech-recognition 调系统识别，通过 expo-spe
 
 验收时检查拒绝授权后打字、临时字幕不入库、最后一句只发一次、朗读期间停止收音、打断和重听、切后台后手动恢复、挂断后聊天同步及时间线只增加一条摘要。通话采用逐轮请求，模型推理期间可以挂断，本机立即停止收音，已经提交的句子仍可能写入聊天。
 
+## 动态角色与通知验收
+
+Character 按 418 × 627 的人像坐标和 627 × 627 的服装坐标绘制。新增模板时需补充眼睛、嘴角、下巴轮廓和颈部中心。换装后检查聊天头像、大图、语音通话、重新登录和恢复初始造型。在通话中测试设备朗读的开始、词边界、重听和打断，口型依靠文本近似估算，没有录音分析。确认系统减少动态效果和切后台时动画停止。
+
+更新依赖后请重新构建手机应用。测试通知授权拒绝、测试通知、修改时段、取消和退出。手机本地提醒由系统每天重复调度。网页端使用 Notification API 和 localStorage，每 30 秒检查一次，需在目标小时的前 15 分钟内保持网页运行。网页没有注册后台 Web Push 服务。
+
+可选的 Expo 远程推送需要同时完成以下配置。
+
+1. 为自有应用 ID 配置 iOS APNs 或 Android FCM 凭据。在构建环境提供 EXPO_PUBLIC_EAS_PROJECT_ID，使用具备远程推送能力的原生构建。参见 [Expo 配置指南](https://docs.expo.dev/push-notifications/push-notifications-setup/)。
+2. 仅在可信测试服务设置 NEXIS_EXPO_PUSH=1。若启用了 Expo 推送访问控制，在服务端设置 EXPO_ACCESS_TOKEN。不要将服务端密钥放入移动端、源码或日志。生产环境应替换演示登录并使用 HTTPS。
+3. 在「聊天设置 → 主动消息」选择时间并点「改用远程推送」。本机定时任务会取消，账号只保留一个远程设备。时间以订阅时的时区偏移为准，跨时区后重新保存。客户端的「测试通知」仅测试本机展示。远程验收需在目标时段前至少 30 分钟停止聊天，保持后端运行，在真机上核对系统通知及点击返回聊天。
+4. 后台任务按设备时间在选定小时的前 15 分钟内检查并去重。发送后约 15 分钟查询 [Expo 回执](https://docs.expo.dev/push-notifications/sending-notifications/)。服务受理不保证设备实际显示。远程推送需要平台配置和真机测试，默认预览不会连接 Expo 发送通知。
+
 ## 接口行为
 
 - 登录和验证码使用 /api/auth。会话仅保存在内存。用户接口随请求发送 Bearer token，会话失效时回登录页，退出时撤销会话。
 - companion-customization 一次提交 language、avatarCode、personalityTags 和可选 preferences。偏好包含 hairColor、bodyType、四个 0–100 的整数、voice 及最长 24 字的 nickname。
-- closet/items 读取穿戴状态，closet/try-on 仅预览，closet/wear 才保存。预览以接口返回的 itemCode 选择本地 SVG 图层，无外部图片请求。
+- closet/items 读取穿戴状态，closet/try-on 仅预览，closet/wear 才保存。以 itemCode 选择随包材质并裁切到角色肩颈。穿戴接口显式传 itemCode 为 null 以恢复原图。
 
 ## 聊天、记忆和亲密度
 

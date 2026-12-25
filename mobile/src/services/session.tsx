@@ -1,3 +1,4 @@
+import { cancel } from './notifications';
 import React, { createContext, PropsWithChildren, useContext, useMemo, useState } from 'react';
 import { CustomizationProfile, defaultProfile } from '../types/customization';
 import { Login, userApi } from './api';
@@ -21,6 +22,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [expired, setExpired] = useState(false);
   const [profile, setProfile] = useState<CustomizationProfile | null>(null);
   const api = useMemo(() => login && userApi(login, () => {
+    void cancel().catch(() => {});
     setExpired(true);
     setLogin(null);
     setProfile(null);
@@ -42,6 +44,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
       setProfile(next);
     },
     async signOut() {
+      await cancel().catch(() => {});
       await api.logout();
       setLogin(null);
       setProfile(null);

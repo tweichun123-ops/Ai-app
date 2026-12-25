@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 import chat
 import companion
+import push
 import storage
 
 from models import (
@@ -169,7 +170,6 @@ CLOSET_ITEMS = [
         "tab": "all",
         "heartCost": 0,
         "isFree": True,
-        "assetUrl": "https://mock.ai.local/closet/suit-midnight-date.png",
     },
     {
         "itemCode": "sweater_first_snow",
@@ -178,7 +178,6 @@ CLOSET_ITEMS = [
         "tab": "rare",
         "heartCost": 299,
         "isFree": False,
-        "assetUrl": "https://mock.ai.local/closet/sweater-first-snow.png",
     },
     {
         "itemCode": "shirt_ceo_black",
@@ -187,7 +186,6 @@ CLOSET_ITEMS = [
         "tab": "free",
         "heartCost": 150,
         "isFree": True,
-        "assetUrl": "https://mock.ai.local/closet/shirt-ceo-black.png",
     },
     {
         "itemCode": "jacket_star_denim",
@@ -196,7 +194,6 @@ CLOSET_ITEMS = [
         "tab": "weekly_new",
         "heartCost": 520,
         "isFree": False,
-        "assetUrl": "https://mock.ai.local/closet/jacket-star-denim.png",
     },
 ]
 
@@ -237,19 +234,6 @@ class MockAIImageClient:
             "finalPrompt": merged_prompt,
             "imageUrl": f"https://mock.ai.local/generated/{generate_id('img')}.png",
         }
-
-
-class MockTryOnClient:
-    @staticmethod
-    def render_preview(*, persona_image_url: str, cloth_asset_url: str, item_code: str, user_id: str) -> dict:
-        return {
-            "previewImageUrl": f"https://mock.ai.local/tryon/{user_id}/{item_code}.png",
-            "basePersonaImageUrl": persona_image_url,
-            "clothAssetUrl": cloth_asset_url,
-            "renderEngine": "mock-tryon-v1",
-        }
-
-
 
 
 MCP_VOCAB_LEXICON = {
@@ -421,6 +405,7 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "appearance-customization": self.handle_customize_appearance,
                 "personality-customization": self.handle_customize_personality,
                 "companion-customization": self.handle_customize_companion,
+                "push": self.handle_push,
                 "chat/start": self.handle_chat,
                 "chat/messages": self.handle_chat,
                 "chat/remember": self.handle_chat,
@@ -451,14 +436,27 @@ class JsonHandler(BaseHTTPRequestHandler):
             "closet/items": self.handle_closet_items,
             "closet/preview": self.handle_closet_preview,
             "customization-records": self.handle_records,
+            "push": self.handle_push,
             "chat/session": self.handle_chat,
             "call/session": self.handle_call_session,
             "call/vocab-summary": self.handle_call_vocab_summary,
         })
 
+    def handle_push(self, path: str):
+        user, _ = self._require_user_auth(path)
+        if not user:
+            return
+        if self.command == "POST":
+            try:
+                push.configure(user.user_id, self._read_json())
+            except ValueError as error:
+                return self._send(400, {"message": str(error)})
+        self._send(200, {"data": push.status(user.user_id)})
+
     def handle_logout(self, path: str):
         user, session = self._require_user_auth(path)
         if user and session:
+            push.unsubscribe(user.user_id)
             session.status = "revoked"
             if CALL_SESSIONS_BY_USER.get(user.user_id, {}).get("owner") == session.session_id:
                 CALL_SESSIONS_BY_USER.pop(user.user_id, None)
@@ -777,20 +775,11 @@ class JsonHandler(BaseHTTPRequestHandler):
             return self._send(404, {"message": "服装不存在"})
 
         persona = self._get_or_create_persona(user)
-        persona_image_url = resolve_companion_image(persona)
-        render = MockTryOnClient.render_preview(
-            persona_image_url=persona_image_url,
-            cloth_asset_url=item["assetUrl"],
-            item_code=item_code,
-            user_id=user.user_id,
-        )
         preview = {
             "itemCode": item_code,
             "itemName": item["name"],
-            "previewImageUrl": render["previewImageUrl"],
-            "basePersonaImageUrl": render["basePersonaImageUrl"],
-            "clothAssetUrl": render["clothAssetUrl"],
-            "renderEngine": render["renderEngine"],
+            "avatarCode": persona.avatar_code,
+            "renderEngine": "nexis-layers-v1",
             "createdAt": now_iso(),
         }
         USER_TRYON_PREVIEW_BY_USER[user.user_id] = preview
@@ -812,6 +801,11 @@ class JsonHandler(BaseHTTPRequestHandler):
             return
 
         body = self._read_json()
+        if "itemCode" in body and body["itemCode"] is None:
+            storage.save_account(user, None)
+            USER_WORN_ITEM_BY_USER.pop(user.user_id, None)
+            USER_TRYON_PREVIEW_BY_USER.pop(user.user_id, None)
+            return self._send(200, {"data": {"userId": user.user_id, "wornItemCode": None}})
         item_code = str(body.get("itemCode", "")).strip()
         item = next((x for x in CLOSET_ITEMS if x["itemCode"] == item_code), None)
         if not item:
@@ -963,4 +957,8 @@ if __name__ == "__main__":
     host = os.getenv("NEXIS_HOST", "127.0.0.1")
     server = HTTPServer((host, 8000), JsonHandler)
     print(f"Demo server running at http://{host}:8000", flush=True)
-    server.serve_forever()
+    worker = push.start_worker()
+    try:
+        server.serve_forever()
+    finally:
+        worker.set()

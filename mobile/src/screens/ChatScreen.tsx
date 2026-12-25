@@ -1,3 +1,5 @@
+import { Reminders } from '../components/Reminders';
+import { watch } from '../services/notifications';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   AppState, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet,
@@ -8,7 +10,6 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Character } from '../components/Character';
 import { Timeline } from '../components/Timeline';
-import { Portrait } from '../components/Portrait';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
 import { ChatAction, ChatMessage, Conversation, Memory, Mood, moods } from '../types/chat';
@@ -94,7 +95,15 @@ export function ChatScreen({ navigation }: Props) {
   const follow = useRef(true);
   const last = useRef({ text: '', id: '' });
   const bond = data?.bond;
+  const mood = data?.messages[data.messages.length - 2]?.mood;
+  const outfit = data?.companion.worn;
   const useModel = !!data?.modelHost && (model ?? data.localModel);
+
+  React.useEffect(() => watch(api.owner, () => {
+    const active = navigation.getState().routes.slice(-1)[0]?.name;
+    if (active === 'Chat') setPanel(undefined);
+    if (active === 'Wardrobe' || active === 'OutfitDetail') navigation.popToTop();
+  }), [api, navigation]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -187,7 +196,7 @@ export function ChatScreen({ navigation }: Props) {
       <View style={s.frame}>
         <View style={s.header}>
           <Pressable style={s.avatar} onPress={() => open('portrait')} accessibilityLabel="查看角色立绘">
-            {data?.companion.worn ? <Portrait profile={profile!} outfit={data.companion.worn} /> : <Character profile={profile!} />}
+            <Character profile={profile!} outfit={outfit} mood={mood} still={!!panel} />
           </Pressable>
           <Pressable style={{ flex: 1 }} onPress={() => open('settings')}>
             <Text numberOfLines={1} style={s.title}>{data?.companion.name || 'Nexis'}</Text>
@@ -202,7 +211,7 @@ export function ChatScreen({ navigation }: Props) {
           <Text style={s.tiny}>{bond.points}{bond.nextAt ? ' / ' + bond.nextAt : ' 分'}{bond.gain ? '   +' + bond.gain : ''}  ›</Text>
         </Pressable>}
         <View style={s.actions}>
-          <Pressable style={s.call} disabled={busy || !data} onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel })}>
+          <Pressable style={s.call} disabled={busy || !data} onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel, outfit: data.companion.worn })}>
             <Text style={s.callLabel}>语音通话</Text>
           </Pressable>
           <Pressable style={s.history} disabled={busy || !data} onPress={() => open('timeline')}>
@@ -220,7 +229,7 @@ export function ChatScreen({ navigation }: Props) {
           }}>
           {data && data.messages.length === 1 && (
             <View style={s.intro}>
-              <Pressable style={[s.hero, height < 760 && { width: 108, height: 126 }]} onPress={() => open('portrait')}><Character profile={profile!} /></Pressable>
+              <Pressable style={[s.hero, height < 760 && { width: 108, height: 126 }]} onPress={() => open('portrait')}><Character profile={profile!} outfit={outfit} mood={mood} /></Pressable>
               {height >= 760 && <Text style={s.kicker}>N E X I S   ✦   {data.companion.language}</Text>}
               {!data.welcome && <Text style={s.heading}>{profile!.nickname}，今天想聊什么？</Text>}
             </View>
@@ -274,7 +283,7 @@ export function ChatScreen({ navigation }: Props) {
             </View>
             {warning}
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
-              {panel === 'portrait' && <View style={s.gallery}><Character profile={profile!} /></View>}
+              {panel === 'portrait' && <View style={s.gallery}><Character profile={profile!} outfit={outfit} mood={mood} /></View>}
               {panel === 'timeline' && data && <Timeline events={data.timeline} disabled={busy}
                 remove={messageId => act('unpin', { messageId })} />}
               {panel === 'mood' && <>
@@ -322,9 +331,10 @@ export function ChatScreen({ navigation }: Props) {
                 <Text style={s.note}>心情提示来自文字和语音转写，可点消息下方的心情修改。关闭会移除历史标记。</Text>
                 <Link label={data?.prefs.mood ? '关闭心情提示' : '开启心情提示'}
                   onPress={() => act('preferences', { mood: !data?.prefs.mood })} />
-                <Text style={s.note}>按设备时间，每天 7 点至 22 点在聊天页问候一次，不会发送系统通知。</Text>
+                <Text style={s.note}>每天 7 点至 22 点在聊天页问候一次。系统通知可在下方单独设置。</Text>
                 <Link label={data?.prefs.greetings ? '关闭主动问候' : '开启主动问候'}
                   onPress={() => act('preferences', { greetings: !data?.prefs.greetings })} />
+                <Reminders />
                 <Link label="调整搭档" onPress={() => { open(); navigation.navigate('EditCompanion'); }} />
                 <Text style={s.note}>本地纠错只覆盖部分常见语法，未提示不代表完全正确。
                 </Text>

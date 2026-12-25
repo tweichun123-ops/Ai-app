@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { GradientButton } from '../components/GradientButton';
-import { Portrait } from '../components/Portrait';
+import { Character } from '../components/Character';
 import { RootStackParamList } from '../types/navigation';
 import { errorText } from '../services/api';
 import { useAccount } from '../services/session';
@@ -32,7 +32,7 @@ export function OutfitDetailScreen({ navigation, route }: Props) {
   return (
     <ScrollView style={{ backgroundColor: '#171425' }} contentContainerStyle={s.page}>
       <Text style={s.meta}>NEXIS   /   {outfit.rarity.toUpperCase()}</Text>
-      <View style={s.art}><Portrait profile={profile!} outfit={outfit.itemCode} /></View>
+      <View style={s.art}><Character profile={profile!} outfit={outfit.itemCode} /></View>
       <Text style={s.title}>{outfit.name}</Text>
       {!!error && <Text style={s.meta}>{error}</Text>}
       {!outfit.isWearing && <GradientButton disabled={busy} onPress={wear} title={busy ? '保存中…' : '确认穿戴'} />}

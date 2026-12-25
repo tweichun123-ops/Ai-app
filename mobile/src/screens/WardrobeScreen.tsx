@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { GradientButton } from '../components/GradientButton';
-import { Portrait } from '../components/Portrait';
+import { Character } from '../components/Character';
 import { errorText, Outfit } from '../services/api';
 import { useAccount } from '../services/session';
 import { RootStackParamList } from '../types/navigation';
@@ -15,6 +15,7 @@ export function WardrobeScreen({ navigation }: Props) {
   const [items, setItems] = useState<Outfit[]>([]);
   const [selected, setSelected] = useState<Outfit>();
   const [busy, setBusy] = useState(true);
+  const [reset, setReset] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
 
@@ -22,6 +23,7 @@ export function WardrobeScreen({ navigation }: Props) {
     let active = true;
     setBusy(true);
     setError('');
+    setReset(false);
     setItems([]);
     setSelected(undefined);
     api.items().then(({ items }) => {
@@ -42,6 +44,7 @@ export function WardrobeScreen({ navigation }: Props) {
     setBusy(true);
     setError('');
     try {
+      setReset(false);
       if (!item) return await signOut();
       const preview = await api.preview(item.itemCode);
       setSelected(items.find(row => row.itemCode === preview.itemCode));
@@ -49,6 +52,18 @@ export function WardrobeScreen({ navigation }: Props) {
       setError(errorText(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function restore() {
+    if (!reset) { setReset(true); return; }
+    setBusy(true);
+    try {
+      await api.wear(null);
+      setReload(v => v + 1);
+    } catch (e) {
+      setBusy(false);
+      setError(errorText(e));
     }
   }
 
@@ -72,10 +87,13 @@ export function WardrobeScreen({ navigation }: Props) {
           ))}
         </View>
         <View style={{ flex: 5, gap: 14 }}>
-          <View style={s.art}><Portrait profile={profile!} outfit={selected?.itemCode} /></View>
-          <Text style={s.name}>{busy ? '加载中…' : selected?.name || '请选择左侧服装'}</Text>
-          {selected && <GradientButton disabled={busy} title={selected.isWearing ? '查看穿搭' : '试穿详情'}
+          <View style={s.art}><Character profile={profile!} outfit={reset ? null : selected?.itemCode} /></View>
+          <Text style={s.name}>{busy ? '加载中…' : reset ? '初始造型' : selected?.name || '请选择左侧服装'}</Text>
+          {selected && !reset && <GradientButton disabled={busy} title={selected.isWearing ? '查看穿搭' : '试穿详情'}
             onPress={() => navigation.navigate('OutfitDetail', { outfit: selected })} />}
+          {items.some(item => item.isWearing) && <Pressable disabled={busy} onPress={restore}>
+            <Text style={s.link}>{reset ? '确认恢复初始造型' : '预览初始造型'}</Text>
+          </Pressable>}
         </View>
       </View>
       {!!error && <Pressable disabled={busy} onPress={() => setReload(v => v + 1)}>
