@@ -5,6 +5,7 @@ import { LoginScreen } from '../screens/LoginScreen';
 import { SubscriptionScreen } from '../screens/SubscriptionScreen';
 import { CustomizationWizardScreen } from '../screens/CustomizationWizardScreen';
 import { VoiceCallScreen } from '../screens/VoiceCallScreen';
+import { JourneyScreen } from '../screens/JourneyScreen';
 import { ChatScreen } from '../screens/ChatScreen';
 import { WardrobeScreen } from '../screens/WardrobeScreen';
 import { OutfitDetailScreen } from '../screens/OutfitDetailScreen';
@@ -30,6 +31,7 @@ function Routes() {
         ) : (
           <>
             <Stack.Screen name="Chat" component={ChatScreen} />
+            <Stack.Screen name="Journey" component={JourneyScreen} />
             <Stack.Screen name="VoiceCall" component={VoiceCallScreen} />
             <Stack.Screen name="Wardrobe" component={WardrobeScreen} />
             <Stack.Screen name="OutfitDetail" component={OutfitDetailScreen} />

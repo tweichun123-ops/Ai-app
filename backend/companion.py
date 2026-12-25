@@ -42,9 +42,9 @@ def add_event(state, event):
         state["events"] = [event, *state["events"]][:80]
 
 
-def timeline(state):
+def timeline(state, milestones=()):
     events = [{"id": "first", "kind": "first", "at": state["metAt"]}]
-    events += state["events"] + state["pins"]
+    events += state["events"] + state["pins"] + list(milestones)
     events += [dict(id=m["id"], at=m["savedAt"], kind="note", text=m["text"]) for m in state["memories"]]
     return sorted(events, key=lambda e: e["at"], reverse=True)
 

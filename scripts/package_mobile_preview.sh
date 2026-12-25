@@ -9,7 +9,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 files = [
     "docs/mobile-preview-packaging.md", "backend/user-data-structure.md", "backend/companion.py", "mobile/assets/companions.jpg",
-    "docs/wardrobe-preview.jpg", "backend/push.py", "mobile/assets/wardrobe.jpg",
+    "docs/journey-preview.jpg", "docs/wardrobe-preview.jpg", "backend/push.py", "backend/journey.py", "mobile/assets/wardrobe.jpg",
     "backend/chat.py", "backend/coach.py", "backend/storage.py", "scripts/local_ai.py",
     "README.md", "scripts/preview.py", "backend/demo_server.py", "backend/models.py",
     "backend/test_demo.py", "mobile/README.md", "mobile/App.tsx", "mobile/app.json",

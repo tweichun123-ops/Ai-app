@@ -214,6 +214,10 @@ export function ChatScreen({ navigation }: Props) {
           <Pressable style={s.call} disabled={busy || !data} onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel, outfit: data.companion.worn })}>
             <Text style={s.callLabel}>语音通话</Text>
           </Pressable>
+          <Pressable style={s.journey} disabled={busy || !data}
+            onPress={() => data && navigation.navigate('Journey', { chatId: data.sessionId, outfit: data.companion.worn })}>
+            <Text style={s.historyLabel}>双人旅程</Text>
+          </Pressable>
           <Pressable style={s.history} disabled={busy || !data} onPress={() => open('timeline')}>
             <Text style={s.historyLabel}>共同回忆</Text>
           </Pressable>
@@ -320,6 +324,7 @@ export function ChatScreen({ navigation }: Props) {
                 <Text style={s.note}>今日已获得 {bond.earned} / {bond.limit} 分。不同消息加 2 分，至少两个字母、汉字或数字，含连续英文字母再加 1 分。重复消息不加分，漏练不扣分。</Text>
                 {bond.nextAt && <Text style={s.blush}>下一级解锁「{topics[bond.level - 1][0]}」话题</Text>}
                 <Text style={s.note}>初识 0 · 熟悉 10 · 默契 30 · 知心 80 · 挚友 180</Text>
+                <Text style={s.note}>双人旅程 · 已练 {data?.practiced} 句。旅程进度和亲密度分开记录，答错不扣分。</Text>
                 <Text style={s.tiny}>每天北京时间零点重置当日额度，总分保留。</Text>
               </>}
               {panel === 'settings' && <>
@@ -368,6 +373,7 @@ const s = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10, paddingTop: 10 },
   call: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 16, backgroundColor: '#ffb1b6' },
   callLabel: { fontWeight: '700', color: '#3e1c2d' },
+  journey: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 16, backgroundColor: '#74405d' },
   history: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 16, backgroundColor: '#372e47' },
   historyLabel: { fontWeight: '600', color: '#f1def6' },
   welcome: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, backgroundColor: '#32263c', borderRadius: 14 },

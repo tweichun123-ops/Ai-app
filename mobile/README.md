@@ -70,6 +70,7 @@ Character 按 418 × 627 的人像坐标和 627 × 627 的服装坐标绘制。�
 | --- | --- | --- |
 | POST | start | 恢复当前会话，offsetMinutes 传设备相对 UTC 的分钟数，决定每日问候时间 |
 | GET | session | 读取当前会话 |
+| POST | journey | 带 sessionId 获取 trips。另传 trip、从 0 开始的 step 及 1 至 240 字的 text 可练习，返回 exercise.matched 和可选 fix |
 | POST | messages | 发送 text，最多 1000 字。clientId 用于最近 40 轮内重试去重，useModel 指定是否调用模型 |
 | POST | remember | 保存最多 160 字的 text，传 memoryId 时编辑 |
 | POST | forget | 删除指定 memoryId |

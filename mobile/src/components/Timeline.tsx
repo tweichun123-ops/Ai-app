@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Moment } from '../types/chat';
 
-const titles = { first: '第一次见面', level: '亲密度升级', pin: '收藏的对话', call: '语音通话', note: '记忆本' };
+const titles = { trip: '双人旅程 · 纪念卡', first: '第一次见面', level: '亲密度升级', pin: '收藏的对话', call: '语音通话', note: '记忆本' };
 
 export function Timeline({ events, remove, disabled }: {
   events: Moment[]; remove: (id: string) => void; disabled: boolean;
@@ -10,7 +10,7 @@ export function Timeline({ events, remove, disabled }: {
   const [filter, setFilter] = useState('全部');
   const [deleting, setDeleting] = useState('');
   const rows = events.filter(e => filter === '全部' || (filter === '收藏' ? e.kind === 'pin' :
-    filter === '记忆' ? e.kind === 'note' : filter === '通话' ? e.kind === 'call' : ['level', 'first'].includes(e.kind)));
+    filter === '记忆' ? e.kind === 'note' : filter === '通话' ? e.kind === 'call' : ['level', 'first', 'trip'].includes(e.kind)));
   return (
     <View>
       <View style={s.tabs}>

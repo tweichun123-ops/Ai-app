@@ -6,6 +6,7 @@ import re
 
 import coach
 import companion
+import journey
 import storage
 from models import generate_id, now_iso
 
@@ -135,6 +136,8 @@ def handle(user, persona, worn, action, body):
             companion.welcome(state, persona, body.get("offsetMinutes"))
         elif action in ("preferences", "mood", "pin", "unpin", "dismiss"):
             companion.change(state, action, body)
+        elif action == "journey":
+            extra = dict(exercise=journey.practice(state, body), trips=list(journey.catalog(state)))
         elif action == "send":
             u, a, gain = send(state, persona, body)
             extra = dict(userMessage=u, assistantMessage=a)
@@ -154,7 +157,8 @@ def handle(user, persona, worn, action, body):
         "companion": {"name": persona.avatar_name, "language": persona.language,
                       "personaId": persona.persona_id, "accent": persona.accent, "worn": worn},
         "messages": state["messages"], "memories": state["memories"], "bond": {**bond, "gain": gain},
-        "timeline": companion.timeline(state), "prefs": state["prefs"], "welcome": state.get("welcome"),
+        "practiced": sum(item["completed"] for item in state.get("journeys", {}).values()),
+        "timeline": companion.timeline(state, journey.moments(state)), "prefs": state["prefs"], "welcome": state.get("welcome"),
         "modelHost": config[2] if config else None,
         "localModel": bool(config and config[2] == "127.0.0.1" and os.getenv("NEXIS_LOCAL_AI") == "1"),
     }}

@@ -407,6 +407,7 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "companion-customization": self.handle_customize_companion,
                 "push": self.handle_push,
                 "chat/start": self.handle_chat,
+                "chat/journey": self.handle_chat,
                 "chat/messages": self.handle_chat,
                 "chat/remember": self.handle_chat,
                 "chat/forget": self.handle_chat,
