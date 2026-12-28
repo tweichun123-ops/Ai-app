@@ -77,7 +77,7 @@ def check_result(uid, token, result, now):
                 logging.warning("Expo rejected a notification")
 
 
-def pick_message(uid, hour, local, state):
+def pick_message(uid, hour, local, state, persona=None):
     import growth
     import hero
 
@@ -92,6 +92,13 @@ def pick_message(uid, hour, local, state):
     due_reviews = sum(1 for r in growth.learning(state, day) if r["ready"] or r["retry"])
     if due_reviews > 0:
         return f"今天有 {due_reviews} 句外语复习到期啦，花一分钟跟我练完这句吧？"
+    if (persona and state.get("prefs", {}).get("greetings", True)
+            and state.get("greeted") != day):
+        import life
+        note = life.share(hero.current(state, persona), persona, day, hour)
+        if note and note["number"]:
+            # Only use the public story title. Never send a private choice or nickname.
+            return f"《{note['title']}》有一封来信，想把今天的小事讲给你听。"
     earned = sum(1 for j in state.get("journeys", {}).values() if "at" in j)
     for record in state.get("heroes", {}).values():
         completed_dates = sum(1 for d in record.get("dates", {}).values() if "at" in d)
@@ -130,7 +137,8 @@ def dispatch(now=None):
             recent = next((m for m in reversed(state.get("messages", [])) if m["role"] == "user"), None)
             if recent and now - datetime.fromisoformat(recent["createdAt"].replace("Z", "+00:00")) < timedelta(minutes=30):
                 continue
-            message = pick_message(uid, hour, local, state)
+            user, _ = storage.restore_user_by_id(uid)
+            message = pick_message(uid, hour, local, state, user.profile.ai_companion if user else None)
             result = post("send", [{"to": token, "title": "Nexis", "body": message, "ttl": 900,
                                     "channelId": "companion", "data": {"kind": "invitation"}}])[0]
             check_result(uid, token, result, now)

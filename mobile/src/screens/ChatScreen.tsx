@@ -207,6 +207,19 @@ export function ChatScreen({ navigation }: Props) {
     input.current?.focus();
   }
 
+  const share = data?.welcome?.share;
+  const greeting = data?.welcome && <View style={s.welcome}>
+    <View style={{ flex: 1, gap: 6 }}>
+      <Text style={s.note}>{data.welcome.text}</Text>
+      {share && <Pressable accessibilityRole="button" disabled={busy}
+        onPress={() => navigation.navigate('Journey', { chatId: data.sessionId, outfit: data.companion.worn, today: true })}>
+        <Text style={s.speech}>{share.text}</Text>
+        <Text style={s.blush}>{share.number ? '读第 ' + share.number + ' 封信 · ' + share.title : '看看他的今天'}  ›</Text>
+      </Pressable>}
+    </View>
+    <Link label="收起" onPress={() => act('dismiss')} />
+  </View>;
+
   const prompts = [...topics.slice(0, (bond?.level || 1) - 1).reverse(), ...starters];
   const fraction = bond && bond.nextAt ? (bond.points - bond.start) / (bond.nextAt - bond.start) : 1;
   const warning = !!error && <View style={s.row}>
@@ -248,7 +261,7 @@ export function ChatScreen({ navigation }: Props) {
           <Link label={shownVip ? '管理 VIP' : '7 天免费试用'} onPress={() => navigation.navigate('Subscription')} />
         </View>
         {bond && <Pressable style={s.strip} onPress={() => open('bond')}>
-          <Text style={s.blush}>♥  Lv.{bond.level}  {bond.label}</Text>
+          <Text style={s.blush}>♥  {data?.relationship?.stage}  ·  Lv.{bond.level}</Text>
           <View style={s.track}><View style={[s.fill, { width: `${fraction * 100}%` }]} /></View>
           <Text style={s.tiny}>{bond.points}{bond.nextAt ? ' / ' + bond.nextAt : ' 分'}{bond.gain ? '   +' + bond.gain : ''}  ›</Text>
         </Pressable>}
@@ -295,10 +308,7 @@ export function ChatScreen({ navigation }: Props) {
               {!data.welcome && <Text style={s.heading}>{profile!.nickname}，今天想聊什么？</Text>}
             </View>
           )}
-          {!!data?.welcome && data.messages.length === 1 && <View style={s.welcome}>
-            <Text style={[s.note, { flex: 1 }]}>{data.welcome.text}</Text>
-            <Link label="收起" onPress={() => act('dismiss')} />
-          </View>}
+          {data && data.messages.length === 1 && greeting}
           {data?.messages.map(m => (
             <Bubble key={m.messageId} message={m} saved={data.memories.some(note => note.text === m.text)}
               pinned={data.timeline.some(item => item.id === m.messageId)}
@@ -306,10 +316,7 @@ export function ChatScreen({ navigation }: Props) {
               changeMood={data.prefs.mood ? () => open('mood', '', m.messageId) : undefined}
               practice={fill} remember={() => open('memory', m.text)} />
           ))}
-          {!!data?.welcome && data.messages.length > 1 && !pending && <View style={s.welcome}>
-            <Text style={[s.note, { flex: 1 }]}>{data.welcome.text}</Text>
-            <Link label="收起" onPress={() => act('dismiss')} />
-          </View>}
+          {data && data.messages.length > 1 && !pending && greeting}
           {!!pending && <View style={[s.bubble, s.mine, { alignSelf: 'flex-end', maxWidth: '90%' }]}>
             <Text style={[s.speech, { color: '#35152c' }]}>{pending}</Text>
           </View>}
@@ -382,6 +389,7 @@ export function ChatScreen({ navigation }: Props) {
                 {!data?.memories.length && <Text style={s.tiny}>还没有记忆。也可以点自己消息下方的「记住」。</Text>}
               </>}
               {panel === 'bond' && bond && <>
+                {data?.relationship && <Text style={s.note}>与他的关系 · {data.relationship.stage}  {data.relationship.points} 点。进入「双人旅程 → 关系」查看心意和下一阶段。</Text>}
                 <Text style={s.blush}>亲密度  ·  Lv.{bond.level} {bond.label}  ·  {bond.points} 分</Text>
                 <Text style={s.speech}>{bond.nextAt ? `再积累 ${bond.nextAt - bond.points} 分就到「${bond.nextLabel}」` : '已达到最高等级'}</Text>
                 <Text style={s.note}>今日已获得 {bond.earned} / {bond.limit} 分。不同消息加 2 分，至少两个字母、汉字或数字，含连续英文字母再加 1 分。重复消息不加分，漏练不扣分。</Text>

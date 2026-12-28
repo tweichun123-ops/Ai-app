@@ -75,14 +75,29 @@ async function request<T>(path: string, body?: object, token?: string): Promise<
   }
 }
 
+export type AuthMeta = {
+  anonymousId?: string;
+  channel?: string;
+  utmCampaign?: string;
+};
+
+export const trackPublic = (
+  anonymousId: string,
+  events: { name: string; props?: Record<string, string | number | boolean | null> }[],
+) =>
+  request<{ accepted: number }>('growth/public-events', { anonymousId, events }).catch(() => ({ accepted: 0 }));
+
 export const sendCode = (phone: string) => request<{ retryAfterSec: number }>('auth/send-code', { phone });
-export const login = (phone: string, code: string, consent: boolean, inviteCode?: string) =>
+export const login = (phone: string, code: string, consent: boolean, inviteCode?: string, meta?: AuthMeta) =>
   request<Login>('auth/login', {
     phone,
     code,
     agreeTerms: consent,
     agreePrivacy: consent,
     ...(inviteCode?.trim() ? { inviteCode: inviteCode.trim() } : {}),
+    ...(meta?.anonymousId ? { anonymousId: meta.anonymousId } : {}),
+    ...(meta?.channel ? { channel: meta.channel } : {}),
+    ...(meta?.utmCampaign ? { utmCampaign: meta.utmCampaign } : {}),
   });
 
 export const guestLogin = (options: {
@@ -91,13 +106,16 @@ export const guestLogin = (options: {
   language?: CustomizationProfile['language'];
   avatarCode?: CustomizationProfile['template'];
   nickname?: string;
-} = {}) =>
+} & AuthMeta = {}) =>
   request<Login>('auth/guest', {
     quickStart: options.quickStart ?? true,
     ...(options.inviteCode?.trim() ? { inviteCode: options.inviteCode.trim() } : {}),
     ...(options.language ? { language: options.language } : {}),
     ...(options.avatarCode ? { avatarCode: options.avatarCode } : {}),
     ...(options.nickname ? { nickname: options.nickname } : {}),
+    ...(options.anonymousId ? { anonymousId: options.anonymousId } : {}),
+    ...(options.channel ? { channel: options.channel } : {}),
+    ...(options.utmCampaign ? { utmCampaign: options.utmCampaign } : {}),
   });
 
 export const refreshSession = (refreshToken: string) =>
@@ -121,7 +139,10 @@ export function userApi(
           onSessionRefreshed?.(currentLogin);
           return true;
         })
-        .catch(() => false)
+        .catch(error => {
+          if (error instanceof ApiError && error.status === 401) return false;
+          throw error; // Preserve the user's refresh token across network failures.
+        })
         .finally(() => {
           refreshPromise = null;
         });
@@ -130,11 +151,12 @@ export function userApi(
   }
 
   async function call<T>(path: string, body?: object, allowRetry = true): Promise<T> {
+    const usedToken = currentLogin.session.access_token;
     try {
       return await request<T>(`users/${currentLogin.user.user_id}/${path}`, body, currentLogin.session.access_token);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        if (allowRetry && await tryRefresh()) {
+        if (allowRetry && (usedToken !== currentLogin.session.access_token || await tryRefresh())) {
           return call<T>(path, body, false);
         }
         onExpired();

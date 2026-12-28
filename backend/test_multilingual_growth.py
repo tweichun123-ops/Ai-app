@@ -49,6 +49,34 @@ class MultilingualGrowthTest(unittest.TestCase):
         self.user = "users/" + data["user"]["user_id"]
         return data
 
+    def test_hero_choices_across_languages_do_not_reset_lessons_or_duplicate_rewards(self):
+        hero = "gentle_researcher"
+        self.guest(language="ko-KR", avatarCode=hero)
+        start = self.request(self.user + "/chat/start", {})
+
+        def journey(language, **params):
+            return self.request(self.user + "/chat/journey", dict(
+                sessionId=start["sessionId"], language=language, hero=hero, **params))
+
+        event = dict(action="career", stage=0, option=1)
+        first = journey("ko-KR", **event)
+        self.assertEqual(first["hearts"], start["hearts"])
+        daily = dict(action="accompany", day=first["growth"]["day"], option=1)
+        journey("en-US", **daily)
+        for lang in ("en-US", "ja-JP", "ko-KR"):
+            current = journey(lang, **event)
+            trip = current["trips"][0]
+            self.assertEqual(trip["lang"], lang)
+            journey(lang, trip=trip["key"], step=0, text=trip["lines"][0]["sample"])
+            journey(lang, action="favorite", card="career-0", enabled=True)
+        end = journey("ja-JP", **daily)
+        self.assertEqual(end["hearts"], start["hearts"] + app.economy.REWARD_ACCOMPANY +
+                         3 * app.economy.REWARD_JOURNEY_STEP)
+        self.assertEqual(end["relationship"]["points"], 2)
+        self.assertTrue(end["growth"]["cards"][0]["starred"])
+        self.assertEqual(end["growth"]["career"]["completed"], 1)
+        self.assertEqual([v["practiced"] for v in end["growth"]["languagesSummary"].values()], [1, 1, 1])
+
     def test_japanese_and_korean_journeys_native_and_romaji_matching(self):
         self.guest(language="ja-JP", avatarCode="jp_senior")
         sid = self.request(self.user + "/chat/start", {})["sessionId"]

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Moment } from '../types/chat';
 
-const titles = { hero: '他的成长 · 私人手记', date: '专属约会 · 纪念卡', trip: '双人旅程 · 纪念卡', first: '第一次见面', level: '亲密度升级', pin: '收藏的对话', call: '语音通话', note: '记忆本' };
+const titles = { secret: '隐藏事件', serial: '三十天来信 · 终章', career: '他的事业 · 职业事件', relationship: '关系纪念日', hero: '他的成长 · 私人手记', date: '专属约会 · 纪念卡', trip: '双人旅程 · 纪念卡', first: '第一次见面', level: '亲密度升级', pin: '收藏的对话', call: '语音通话', note: '记忆本' };
 
 export function Timeline({ events, remove, disabled }: {
   events: Moment[]; remove: (id: string) => void; disabled: boolean;
@@ -10,7 +10,7 @@ export function Timeline({ events, remove, disabled }: {
   const [filter, setFilter] = useState('全部');
   const [deleting, setDeleting] = useState('');
   const rows = events.filter(e => filter === '全部' || (filter === '收藏' ? e.kind === 'pin' :
-    filter === '记忆' ? e.kind === 'note' : filter === '通话' ? e.kind === 'call' : ['level', 'first', 'trip', 'date', 'hero'].includes(e.kind)));
+    filter === '记忆' ? e.kind === 'note' : filter === '通话' ? e.kind === 'call' : ['level', 'first', 'trip', 'date', 'hero', 'career', 'relationship', 'secret', 'serial'].includes(e.kind)));
   return (
     <View>
       <View style={s.tabs}>

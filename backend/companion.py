@@ -2,6 +2,8 @@
 from datetime import datetime, timedelta, timezone
 import re
 
+import hero
+import life
 from models import now_iso
 
 MOODS = {
@@ -91,7 +93,8 @@ def welcome(state, persona, offset, now=None, personal=None):
         offset = 480
     local = (now or datetime.now(timezone.utc)).astimezone(timezone(timedelta(minutes=offset)))
     day = local.date().isoformat()
-    if state.get("welcome", {}).get("day") != day or not 7 <= local.hour < 22:
+    last = state.get("welcome", {})
+    if last.get("day") != day or last.get("hero") != persona.avatar_code or not 7 <= local.hour < 22:
         state.pop("welcome", None)
     if not state["prefs"]["greetings"] or state.get("greeted") == day or not 7 <= local.hour < 22:
         return
@@ -109,4 +112,6 @@ def welcome(state, persona, offset, now=None, personal=None):
         line = "想从记忆本里挑一件事，接着聊聊吗？"
     else:
         line = ["新的一天，想先聊聊早餐吗？", "忙到现在，有哪一刻让你笑了吗？", "今天有什么小事，值得我们一起记下来？"][slot]
-    state.update(greeted=day, welcome=dict(day=day, text=f"{prefix}，{name}。{line}"))
+    share = life.share(hero.current(state, persona), persona, day, local.hour)
+    state.update(greeted=day, welcome=dict(day=day, hero=persona.avatar_code, share=share,
+                                           text=f"{prefix}，{name}。{line}"))

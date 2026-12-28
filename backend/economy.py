@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import hashlib
+import os
 import secrets
 import sqlite3
 
@@ -109,7 +110,7 @@ def spend(user_id: str, cost: int, reason: str, ref_id: str | None = None) -> in
         row = db.execute("SELECT hearts FROM wallets WHERE user_id=?", (user_id,)).fetchone()
         balance = row[0] if row else 0
         if balance < cost:
-            raise ValueError("心动值不足，可通过每日陪伴、英语练习或邀请好友获得")
+            raise ValueError("心动值不足，可通过每日陪伴、外语练习或邀请好友获得")
         if cost > 0:
             db.execute(
                 """INSERT INTO heart_ledger(entry_id, user_id, delta, reason, ref_id, created_at)
@@ -283,6 +284,12 @@ def ensure_referral(user_id: str) -> str:
         raise RuntimeError("生成邀请码失败")
 
 
+def invite_url(code: str) -> str:
+    # The root entry also works on static hosts without an SPA rewrite rule.
+    base = os.environ.get("NEXIS_WEB_URL", "https://nexis.app").rstrip("/")
+    return f"{base}/?invite={code}"
+
+
 def referral_summary(user_id: str) -> dict:
     code = ensure_referral(user_id)
     with storage.database() as db:
@@ -297,7 +304,7 @@ def referral_summary(user_id: str) -> dict:
         "totalHeartsEarned": invited_count * REWARD_REFERRAL,
         "referredBy": row[0] if row else None,
         "rewardPerInvite": REWARD_REFERRAL,
-        "shareLink": f"https://nexis.app/invite/{code}",
+        "shareLink": invite_url(code) + "&utm_source=referral",
     }
 
 
@@ -328,7 +335,6 @@ def redeem_referral(user_id: str, code: str) -> dict:
 
 def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, ref_id: str | None, day: str) -> dict:
     invite_code = ensure_referral(user_id)
-    share_url = f"https://nexis.app/invite/{invite_code}"
     state = chat_state or {}
     companion_name = persona.avatar_name if persona else "Nexis 搭档"
     title = f"我和 {companion_name} 的第 1 段回忆"
@@ -406,6 +412,10 @@ def build_share_card(user_id: str, persona, chat_state: dict | None, kind: str, 
     else:
         raise ValueError("不支持的分享卡片类型")
 
+    avatar_code = getattr(persona, "avatar_code", "kr_college") if persona else "kr_college"
+    share_url = (
+        invite_url(invite_code) + f"&lang={card_lang}&hero={avatar_code}&utm_source=share_card"
+    )
     share_text = (
         f"「{title}」\n"
         f"{quote_en}\n"
