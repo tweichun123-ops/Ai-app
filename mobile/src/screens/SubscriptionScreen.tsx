@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Card } from '../components/Card';
@@ -7,6 +7,7 @@ import { GradientButton } from '../components/GradientButton';
 import { HeartPoints } from '../components/HeartPoints';
 import { errorText } from '../services/api';
 import { useAccount } from '../services/session';
+import { vipBannerImage } from '../theme/assets';
 import { colors, fonts, pressFeedback, radius, typography } from '../theme/theme';
 import { VipPlan, VipPlansPayload } from '../types/chat';
 import { RootStackParamList } from '../types/navigation';
@@ -85,6 +86,9 @@ export function SubscriptionScreen({ navigation }: Props) {
 
       <Text style={s.kicker}>NEXIS 会员</Text>
       <Text style={s.title}>会员方案与权益</Text>
+      <View style={s.heroBanner}>
+        <Image source={vipBannerImage} resizeMode="cover" accessible={false} style={s.heroBannerImg} />
+      </View>
 
       {sub?.active && (
         <View style={s.statusBanner}>
@@ -175,6 +179,8 @@ const s = StyleSheet.create({
   link: { color: colors.primaryText, fontSize: 14, fontWeight: '500', paddingVertical: 6 },
   kicker: { ...typography.overline },
   title: { ...typography.display },
+  heroBanner: { width: '100%', aspectRatio: 2.2, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
+  heroBannerImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   note: { ...typography.bodyMuted },
   statusBanner: { padding: 14, borderRadius: radius.lg, backgroundColor: colors.surfaceAccent, gap: 4 },
   statusTitle: { color: colors.primaryText, fontWeight: '600', fontSize: 15 },

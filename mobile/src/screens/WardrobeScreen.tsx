@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { GradientButton } from '../components/GradientButton';
@@ -7,6 +7,7 @@ import { Character } from '../components/Character';
 import { HeartPoints } from '../components/HeartPoints';
 import { errorText, Outfit } from '../services/api';
 import { useAccount } from '../services/session';
+import { outfitImages } from '../theme/assets';
 import { colors, fonts, pressFeedback, radius, rarityLabels, shadows, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 
@@ -113,18 +114,28 @@ export function WardrobeScreen({ navigation }: Props) {
 
   const listSection = (
     <View style={wide ? s.listCol : s.listGrid}>
-      {items.map(item => (
-        <Pressable key={item.itemCode} disabled={busy} onPress={() => choose(item)}
-          style={({ pressed }) => [
-            s.item,
-            !wide && s.gridItem,
-            selected?.itemCode === item.itemCode && s.active,
-            pressed && !busy && pressFeedback,
-          ]}>
-          <Text style={s.meta}>{rarityLabel(item.rarity)} · {itemBadge(item)}</Text>
-          <Text style={s.name}>{item.name}</Text>
-        </Pressable>
-      ))}
+      {items.map(item => {
+        const thumb = outfitImages[item.itemCode];
+        return (
+          <Pressable key={item.itemCode} disabled={busy} onPress={() => choose(item)}
+            style={({ pressed }) => [
+              s.item,
+              wide ? s.rowItem : s.gridItem,
+              selected?.itemCode === item.itemCode && s.active,
+              pressed && !busy && pressFeedback,
+            ]}>
+            {!!thumb && (
+              <View style={wide ? s.thumbRowWrap : s.thumbGridWrap}>
+                <Image source={thumb} resizeMode="cover" accessible={false} style={s.thumbImg} />
+              </View>
+            )}
+            <View style={wide ? s.itemBodyRow : s.itemBodyGrid}>
+              <Text style={s.meta}>{rarityLabel(item.rarity)} · {itemBadge(item)}</Text>
+              <Text style={s.name}>{item.name}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
     </View>
   );
 
@@ -209,8 +220,14 @@ const s = StyleSheet.create({
   previewMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   previewName: { fontFamily: fonts.serif, fontSize: 19, color: colors.ink, fontWeight: '600' },
   listGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  item: { paddingVertical: 13, paddingHorizontal: 13, gap: 5, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, ...shadows.soft },
-  gridItem: { width: '48.3%' },
+  item: { padding: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, ...shadows.soft },
+  rowItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  gridItem: { width: '48.3%', gap: 9 },
+  thumbRowWrap: { width: 56, height: 72, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceMuted },
+  thumbGridWrap: { width: '100%', aspectRatio: 4 / 5, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceMuted },
+  thumbImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  itemBodyRow: { flex: 1, gap: 4 },
+  itemBodyGrid: { gap: 3, paddingHorizontal: 2, paddingBottom: 2 },
   active: { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.surfaceAccent },
   meta: { ...typography.overline, letterSpacing: 0.3, fontSize: 11 },
   name: { fontSize: 14.5, color: colors.ink, fontWeight: '600' },

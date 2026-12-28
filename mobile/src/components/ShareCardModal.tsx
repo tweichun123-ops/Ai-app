@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Image, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { shareOrDownloadPoster } from '../services/poster';
 import { useAccount } from '../services/session';
+import { posterLinenImage } from '../theme/assets';
 import { colors, fonts, pressFeedback, radius, shadows } from '../theme/theme';
 import { ShareCard } from '../types/chat';
 
@@ -81,7 +81,9 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
               style={({ pressed }) => [s.fullscreenBack, pressed && pressFeedback]}>
               <Text style={s.fullscreenBackText}>返回</Text>
             </Pressable>
-            <LinearGradient colors={[colors.posterTop, colors.posterBottom]} style={s.fullPoster}>
+            <View style={s.fullPoster}>
+              <Image source={posterLinenImage} resizeMode="cover" accessible={false} style={s.bgImg} />
+              <View pointerEvents="none" style={s.paperVeil} />
               <View style={s.fullInnerBorder}>
                 <View style={s.badgeRow}>
                   <Text style={s.rarity}>{badgeLabel(card)}</Text>
@@ -104,31 +106,39 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
                   </View>
                 </View>
               </View>
-            </LinearGradient>
+            </View>
           </View>
         ) : (
           <View style={s.dialog}>
             {card && (
               <>
-                <LinearGradient colors={[colors.posterTop, colors.posterBottom]} style={s.poster}>
-                  <View style={s.badgeRow}>
-                    <Text style={s.rarity}>{badgeLabel(card)}</Text>
-                    {!!card.lang && <Text style={s.langTag}>{langLabel(card.lang)}</Text>}
+                <View style={s.poster}>
+                  <Image source={posterLinenImage} resizeMode="cover" accessible={false} style={s.bgImg} />
+                  <View pointerEvents="none" style={s.paperVeil} />
+                  <View style={s.posterContent}>
+                    <View style={s.badgeRow}>
+                      <Text style={s.rarity}>{badgeLabel(card)}</Text>
+                      {!!card.lang && <Text style={s.langTag}>{langLabel(card.lang)}</Text>}
+                    </View>
+                    <Text style={s.subtitle}>{card.subtitle}</Text>
+                    <Text style={s.title}>{posterTitle(card)}</Text>
+                    <View style={s.accentBarSmall} />
+                    <Text style={s.quoteEn}>{card.quoteEn}</Text>
+                    <Text style={s.quoteZh}>{card.quoteZh}</Text>
+                    <View style={s.footerRow}>
+                      <Text style={s.brand}>NEXIS · {card.companionName}</Text>
+                      <Text style={s.code}>邀请码 {card.inviteCode}</Text>
+                    </View>
                   </View>
-                  <Text style={s.subtitle}>{card.subtitle}</Text>
-                  <Text style={s.title}>{posterTitle(card)}</Text>
-                  <View style={s.accentBarSmall} />
-                  <Text style={s.quoteEn}>{card.quoteEn}</Text>
-                  <Text style={s.quoteZh}>{card.quoteZh}</Text>
-                  <View style={s.footerRow}>
-                    <Text style={s.brand}>NEXIS · {card.companionName}</Text>
-                    <Text style={s.code}>邀请码 {card.inviteCode}</Text>
-                  </View>
-                </LinearGradient>
+                </View>
                 {card.bonusHearts > 0 && (
                   <Text style={s.mint}>今日首次生成分享卡，已奖励 +{card.bonusHearts} 心动值</Text>
                 )}
-                <Text selectable style={s.raw}>{card.shareText}</Text>
+                <Text selectable style={s.raw}>
+                  {card.kind === 'weekly'
+                    ? card.shareText.replace(/本周陪伴与外语战报/g, '本周陪伴与学习手记')
+                    : card.shareText}
+                </Text>
                 {!!notice && <Text style={s.mint}>{notice}</Text>}
                 <View style={s.actions}>
                   <Pressable onPress={() => setFullscreen(true)}
@@ -162,12 +172,15 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
 const s = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', padding: 20 },
   dialog: { maxWidth: 460, width: '100%', alignSelf: 'center', backgroundColor: colors.surface, borderRadius: radius.xl, padding: 18, gap: 12, borderWidth: 1, borderColor: colors.border, ...shadows.glow },
-  poster: { borderRadius: radius.lg, padding: 20, gap: 10, borderWidth: 1, borderColor: colors.borderStrong },
+  poster: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.posterTop, borderWidth: 1, borderColor: colors.borderStrong },
+  bgImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  paperVeil: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(250, 247, 242, 0.26)' },
+  posterContent: { padding: 20, gap: 10 },
   fullscreenWrap: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: 10 },
   fullscreenBack: { alignSelf: 'flex-end', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
   fullscreenBackText: { color: colors.ink, fontSize: 12, fontWeight: '600' },
-  fullPoster: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius.xl, padding: 14, borderWidth: 1, borderColor: colors.borderStrong },
-  fullInnerBorder: { flex: 1, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 20, justifyContent: 'space-between' },
+  fullPoster: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.posterTop, padding: 14, borderWidth: 1, borderColor: colors.borderStrong },
+  fullInnerBorder: { flex: 1, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, padding: 20, justifyContent: 'space-between' },
   fullBrand: { fontFamily: fonts.serif, color: colors.inkSecondary, fontSize: 13, fontWeight: '600', letterSpacing: 2 },
   masthead: { color: colors.inkMuted, fontSize: 10, fontWeight: '600', letterSpacing: 1.6 },
   fullCenter: { gap: 10 },
@@ -177,17 +190,17 @@ const s = StyleSheet.create({
   fullQuoteEn: { fontFamily: fonts.serif, color: colors.ink, fontSize: 17, lineHeight: 26, fontStyle: 'italic' },
   fullQuoteZh: { color: colors.inkSecondary, fontSize: 14, lineHeight: 22 },
   fullFooter: { gap: 12 },
-  fullInviteBox: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, gap: 4 },
+  fullInviteBox: { backgroundColor: 'rgba(255, 255, 255, 0.92)', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, gap: 4 },
   fullInviteCode: { fontFamily: fonts.serif, color: colors.primary, fontSize: 17, fontWeight: '600', letterSpacing: 1.5 },
   fullInviteHint: { color: colors.inkSecondary, fontSize: 11 },
   badgeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  rarity: { color: colors.primaryText, fontSize: 11, fontWeight: '600', backgroundColor: colors.surfaceAccent, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden' },
+  rarity: { color: colors.primaryText, fontSize: 11, fontWeight: '600', backgroundColor: 'rgba(235, 241, 237, 0.92)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden' },
   langTag: { color: colors.inkSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 0.5 },
   subtitle: { color: colors.accentText, fontSize: 12, fontWeight: '600', letterSpacing: 0.4 },
   title: { fontFamily: fonts.serif, color: colors.ink, fontSize: 22, fontWeight: '600', lineHeight: 29, letterSpacing: 0.2 },
   quoteEn: { fontFamily: fonts.serif, color: colors.ink, fontSize: 15, lineHeight: 23, fontStyle: 'italic' },
   quoteZh: { color: colors.inkSecondary, fontSize: 14, lineHeight: 21 },
-  footerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderColor: colors.border },
+  footerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderColor: colors.borderStrong },
   brand: { fontFamily: fonts.serif, color: colors.inkSecondary, fontSize: 12, fontWeight: '500', letterSpacing: 0.5 },
   code: { color: colors.primary, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
   raw: { color: colors.inkSecondary, fontSize: 12, lineHeight: 18, backgroundColor: colors.surfaceMuted, padding: 10, borderRadius: radius.md },

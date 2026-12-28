@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Character } from '../components/Character';
@@ -9,6 +10,7 @@ import { articulation, Mouth } from '../services/articulation';
 import { useAccount } from '../services/session';
 import { DateList, GrowthHeader, HisStory, Section, Story, StudyPanel } from '../components/GrowthPanels';
 import { ShareCardModal } from '../components/ShareCardModal';
+import { journeyCovers } from '../theme/assets';
 import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Growth, ShareCard, StoryAction, SceneKey, Trip } from '../types/chat';
 import { LanguageOption } from '../types/customization';
@@ -17,6 +19,11 @@ import { RootStackParamList } from '../types/navigation';
 type Props = NativeStackScreenProps<RootStackParamList, 'Journey'>;
 const cardTones = [colors.surface, colors.surfaceSubtle, colors.surfaceAccent];
 const langLabels: Record<LanguageOption, string> = { 'en-US': '英语', 'ja-JP': '日语', 'ko-KR': '韩语' };
+const editionMeta: Record<LanguageOption, { title: string; subtitle: string }> = {
+  'en-US': { title: 'English Edition', subtitle: '海风慢车、雨天咖啡馆与屋顶星夜' },
+  'ja-JP': { title: '日本語ノート', subtitle: '镰仓电车、京都抹茶与夏日花火' },
+  'ko-KR': { title: '한국어 노트', subtitle: '弘大转角咖啡、汉江晚风与深夜电影' },
+};
 
 function localDay() {
   const now = new Date();
@@ -252,6 +259,13 @@ export function JourneyScreen({ navigation, route }: Props) {
             )}
             {growth && section === '专属约会' && <DateList growth={growth} open={key => { move(-1); setDateKey(key); }} />}
             {growth && section === '双人旅程' && <>
+              <View style={s.editionCover}>
+                <Image source={journeyCovers[studyLang]} resizeMode="cover" accessible={false} style={s.editionImg} />
+                <LinearGradient colors={['rgba(31,28,26,0.04)', 'rgba(31,28,26,0.68)']} style={s.editionShade}>
+                  <Text style={s.editionTitle}>{editionMeta[studyLang].title}</Text>
+                  <Text style={s.editionSubtitle}>{editionMeta[studyLang].subtitle}</Text>
+                </LinearGradient>
+              </View>
               <Text style={s.note}>
                 选一段{langLabels[studyLang]}故事，用三句话决定结局。每句首次通过奖励 +15
                 {studyLang !== 'en-US' ? '，支持原生文字或罗马音输入。' : '。'}
@@ -353,7 +367,7 @@ export function JourneyScreen({ navigation, route }: Props) {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   frame: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 580, paddingHorizontal: 18 },
-  list: { gap: 14, paddingVertical: 14 },
+  list: { gap: 14, paddingVertical: 14, paddingRight: 4 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   miniPortrait: { width: 64, height: 78, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
   heroPortrait: { width: '38%', aspectRatio: 0.77, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
@@ -364,6 +378,11 @@ const s = StyleSheet.create({
   langTabTextActive: { color: colors.inkInverse },
   dueDot: { color: colors.accentText, fontSize: 10, fontWeight: '600' },
   dueDotActive: { color: colors.primarySoft },
+  editionCover: { width: '100%', aspectRatio: 2.1, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
+  editionImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  editionShade: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 18, paddingVertical: 15, gap: 3 },
+  editionTitle: { fontFamily: fonts.serif, color: colors.inkInverse, fontSize: 22, lineHeight: 28, fontWeight: '600', letterSpacing: 0.4 },
+  editionSubtitle: { color: colors.inkInverseMuted, fontSize: 12.5, lineHeight: 18 },
   card: { padding: 18, borderRadius: radius.lg, gap: 6, borderWidth: 1, borderColor: colors.border, ...shadows.soft },
   kicker: { ...typography.overline, fontVariant: ['tabular-nums'] },
   title: { ...typography.display },

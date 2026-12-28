@@ -13,12 +13,13 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Card } from '../components/Card';
 import { GradientButton } from '../components/GradientButton';
 import { Character } from '../components/Character';
-import { Portrait } from '../components/Portrait';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
 import { colors, fonts, pressFeedback, radius, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { AvatarTemplate, CustomizationProfile, defaultProfile, LanguageOption, VoiceType } from '../types/customization';
+
+const hairSwatches = { black: '#262321', brown: '#6B4E3D', gold: '#C4A476' } as const;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CustomizationWizard' | 'EditCompanion'>;
 
@@ -162,10 +163,10 @@ export function CustomizationWizardScreen({ navigation }: Props) {
                 <Card>
                   <Text style={styles.label}>轻度外观自定义</Text>
                   <Text style={styles.subLabel}>发色</Text>
-                  <Text style={styles.hint}>发色仅用于下方简笔示意，精绘立绘保持角色原画发色。</Text>
+                  <Text style={styles.hint}>发色与体型偏好将保存在搭档资料中，穿搭版型会随体型微调。</Text>
                   <View style={styles.rowWrap}>
                     {(['black', 'brown', 'gold'] as const).map((c) => (
-                      <ChoicePill key={c} active={profile.hairColor === c} label={{ black: '黑色', brown: '棕色', gold: '金色' }[c]} onPress={() => setProfile((p) => ({ ...p, hairColor: c }))} />
+                      <ChoicePill key={c} active={profile.hairColor === c} swatch={hairSwatches[c]} label={{ black: '黑色', brown: '棕色', gold: '金色' }[c]} onPress={() => setProfile((p) => ({ ...p, hairColor: c }))} />
                     ))}
                   </View>
                   <Text style={styles.subLabel}>体型</Text>
@@ -225,10 +226,6 @@ export function CustomizationWizardScreen({ navigation }: Props) {
             <Card>
               <Text style={styles.previewTitle}>形象预览</Text>
               <View style={styles.previewImage}><Character profile={profile} /></View>
-              {step === 1 && <>
-                <Text style={styles.previewMeta}>发色与体型示意</Text>
-                <View style={styles.previewImage}><Portrait profile={profile} /></View>
-              </>}
               <Text style={styles.previewName}>{selectedTemplate.label}</Text>
               <Text style={styles.previewMeta}>{languageOptions.find(o => o.key === profile.language)?.label} · {voices.find(o => o.key === profile.voice)?.label}</Text>
               <Text style={styles.previewMeta}>温和 {profile.warmth} · 主动 {profile.initiative}</Text>
@@ -242,9 +239,10 @@ export function CustomizationWizardScreen({ navigation }: Props) {
   );
 }
 
-function ChoicePill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+function ChoicePill({ label, active, swatch, onPress }: { label: string; active: boolean; swatch?: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.pill, active && styles.pillActive, pressed && pressFeedback]}>
+      {!!swatch && <View style={[styles.swatchDot, { backgroundColor: swatch }]} />}
       <Text style={[styles.pillText, active && styles.pillTextActive]}>{label}</Text>
     </Pressable>
   );
@@ -309,7 +307,8 @@ const styles = StyleSheet.create({
   hint: { ...typography.caption, marginBottom: 6 },
   desc: { ...typography.bodyMuted, fontSize: 14, lineHeight: 21 },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill: { borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, paddingHorizontal: 13, paddingVertical: 8 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, paddingHorizontal: 13, paddingVertical: 8 },
+  swatchDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(31, 28, 26, 0.14)' },
   pillActive: { backgroundColor: colors.primarySoft },
   pillText: { color: colors.inkSecondary, fontSize: 13 },
   pillTextActive: { color: colors.primaryText, fontWeight: '600' },

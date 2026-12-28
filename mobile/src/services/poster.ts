@@ -1,8 +1,25 @@
+import { Asset } from 'expo-asset';
 import { Platform } from 'react-native';
 import type { ShareCard } from '../types/chat';
 
 const SERIF = 'Georgia, "Noto Serif SC", "Songti SC", "STSong", serif';
 const SANS = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif';
+
+function loadLinenBackground(): Promise<HTMLImageElement | null> {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof Image === 'undefined') {
+    return Promise.resolve(null);
+  }
+  const uri = Asset.fromModule(require('../../assets/poster_linen.jpg')).uri;
+  if (!uri) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => resolve(null), 2000);
+    img.onload = () => { clearTimeout(timer); resolve(img); };
+    img.onerror = () => { clearTimeout(timer); resolve(null); };
+    img.src = uri;
+  });
+}
 
 function drawRoundRect(
   ctx: CanvasRenderingContext2D,
@@ -43,7 +60,7 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   return lines;
 }
 
-function renderPosterCanvas(card: ShareCard): HTMLCanvasElement | null {
+async function renderPosterCanvas(card: ShareCard): Promise<HTMLCanvasElement | null> {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return null;
   const W = 900;
   const H = 1200;
@@ -53,26 +70,26 @@ function renderPosterCanvas(card: ShareCard): HTMLCanvasElement | null {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  // Warm ivory linen paper editorial backdrop (3:4 ratio)
-  const grad = ctx.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, '#FAF7F2');
-  grad.addColorStop(1, '#F1EAE0');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
-
-  // Subtle warm ambient radial wash
-  const glow = ctx.createRadialGradient(W * 0.78, H * 0.16, 40, W * 0.78, H * 0.16, 380);
-  glow.addColorStop(0, 'rgba(166, 99, 87, 0.05)');
-  glow.addColorStop(1, 'rgba(166, 99, 87, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
+  // Real Banana3 handmade cotton linen paper photography with safe gradient fallback
+  const bgImg = await loadLinenBackground();
+  if (bgImg) {
+    ctx.drawImage(bgImg, 0, 0, W, H);
+    ctx.fillStyle = 'rgba(250, 247, 242, 0.22)';
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#FAF7F2');
+    grad.addColorStop(1, '#F1EAE0');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   // Quiet hairline double editorial frame
-  ctx.strokeStyle = '#E5DDD2';
+  ctx.strokeStyle = 'rgba(214, 206, 194, 0.9)';
   ctx.lineWidth = 1.5;
   drawRoundRect(ctx, 48, 48, W - 96, H - 96, 18);
   ctx.stroke();
-  ctx.strokeStyle = '#EFEAE2';
+  ctx.strokeStyle = 'rgba(229, 221, 210, 0.85)';
   ctx.lineWidth = 1;
   drawRoundRect(ctx, 64, 64, W - 128, H - 128, 12);
   ctx.stroke();
@@ -81,7 +98,7 @@ function renderPosterCanvas(card: ShareCard): HTMLCanvasElement | null {
   const badge = card.kind === 'weekly' ? '每周学习手记' : (card.rarityLabel || 'NEXIS 纪念卡');
   ctx.font = `600 22px ${SANS}`;
   const bw = ctx.measureText(badge).width + 48;
-  ctx.fillStyle = '#EBF1ED';
+  ctx.fillStyle = 'rgba(235, 241, 237, 0.94)';
   drawRoundRect(ctx, 104, 118, bw, 48, 24);
   ctx.fill();
   ctx.fillStyle = '#234237';
@@ -140,7 +157,7 @@ function renderPosterCanvas(card: ShareCard): HTMLCanvasElement | null {
   ctx.fillText(`— ${card.companionName} · Nexis 三语陪伴`, 104, H - 258);
 
   // Clean rounded white footer invite card
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
   drawRoundRect(ctx, 104, H - 210, W - 208, 110, 16);
   ctx.fill();
   ctx.strokeStyle = '#DDD5C9';
@@ -160,7 +177,7 @@ function renderPosterCanvas(card: ShareCard): HTMLCanvasElement | null {
 
 export async function downloadPosterPng(card: ShareCard): Promise<boolean> {
   try {
-    const canvas = renderPosterCanvas(card);
+    const canvas = await renderPosterCanvas(card);
     if (!canvas) return false;
     const url = canvas.toDataURL('image/png');
     const link = document.createElement('a');
@@ -177,7 +194,7 @@ export async function downloadPosterPng(card: ShareCard): Promise<boolean> {
 
 export async function shareOrDownloadPoster(card: ShareCard): Promise<'shared' | 'downloaded' | 'unsupported'> {
   try {
-    const canvas = renderPosterCanvas(card);
+    const canvas = await renderPosterCanvas(card);
     if (!canvas) return 'unsupported';
     const filename = `nexis-${card.kind}-${card.inviteCode}.png`;
     if (
