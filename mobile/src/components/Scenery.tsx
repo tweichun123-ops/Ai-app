@@ -1,26 +1,48 @@
 import React from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { sceneImages } from '../theme/assets';
+import { colors } from '../theme/theme';
 import type { SceneKey } from '../types/chat';
 
-const offset = { tokyo: '0%', paris: '-100%', coast: '-200%' } as const;
-
-export function Scenery({ scene }: { scene: SceneKey }) {
+export function Scenery({
+  scene,
+  editorialTint = false,
+  ratio = 2.2,
+}: {
+  scene: SceneKey;
+  editorialTint?: boolean;
+  ratio?: number;
+}) {
   return (
-    <View style={{ overflow: 'hidden', aspectRatio: 3, width: '100%' }}>
-      <Image source={require('../../assets/dates.jpg')} resizeMode="stretch" accessible={false}
-        style={{ position: 'absolute', left: 0, top: offset[scene], width: '100%', height: '300%' }} />
+    <View style={{ overflow: 'hidden', aspectRatio: ratio, width: '100%', backgroundColor: colors.surfaceMuted }}>
+      <Image
+        source={sceneImages[scene]}
+        resizeMode="cover"
+        accessible={false}
+        style={s.img}
+      />
+      {editorialTint && (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(248, 246, 242, 0.08)' }]} />
+      )}
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  img: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+});
 
 export function SceneBackdrop({ scene }: { scene?: SceneKey | null }) {
   if (!scene) return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, width: '100%', alignItems: 'center' }}>
       <View style={{ width: '100%', maxWidth: 720 }}>
-        <Scenery scene={scene} />
-        <LinearGradient colors={['#151320bd', '#15132099', '#151320']} style={StyleSheet.absoluteFill} />
+        <Scenery scene={scene} ratio={16 / 9} />
+        <LinearGradient
+          colors={['rgba(248,246,242,0.5)', 'rgba(248,246,242,0.88)', colors.bg]}
+          style={StyleSheet.absoluteFill}
+        />
       </View>
     </View>
   );

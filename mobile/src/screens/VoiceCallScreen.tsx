@@ -2,19 +2,26 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Character } from '../components/Character';
 import { SceneBackdrop } from '../components/Scenery';
 import { useAccount } from '../services/session';
 import { articulation, Mouth } from '../services/articulation';
 import { listen, read } from '../services/voice';
 import { errorText } from '../services/api';
+import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { moods, VoiceTurn } from '../types/chat';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VoiceCall'>;
-const phases = { idle: '准备接通', joining: '正在接通', listening: '正在听', waiting: '正在回复',
-  speaking: '正在朗读', paused: '麦克风已关闭', leaving: '通话已结束' };
+const phases = {
+  idle: '准备接通',
+  joining: '正在接通',
+  listening: '正在听',
+  waiting: '正在回复',
+  speaking: '正在朗读',
+  paused: '麦克风已关闭',
+  leaving: '通话已结束',
+};
 type Phase = keyof typeof phases;
 const stylesByVoice = { kr_soft: [1, 0.9], jp_cool: [1, 1], en_deep: [0.8, 0.93] };
 
@@ -179,75 +186,103 @@ export function VoiceCallScreen({ route, navigation }: Props) {
   const live = phase !== 'idle' && phase !== 'joining' && phase !== 'leaving';
   const clock = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
   return (
-    <LinearGradient colors={[route.params.scene ? '#151320' : '#422b40', '#1e192c', '#13101f']} style={{ flex: 1 }}>
+    <View style={s.root}>
       <SceneBackdrop scene={route.params.scene} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[s.page, { paddingTop: Math.max(18, inset.top), paddingBottom: Math.max(14, inset.bottom) }]}>
         <View style={s.bar}>
           <Text style={s.title}>语音通话</Text>
-          <Text style={s.meta}>{lang}  ·  {clock}</Text>
+          <Text style={s.meta}>{lang} · {clock}</Text>
         </View>
         <ScrollView contentContainerStyle={s.thread} keyboardShouldPersistTaps="handled">
           <View style={s.art}><Character profile={profile!} outfit={route.params.outfit}
             mouth={mouth} mood={turn?.mood} listening={phase === 'listening'} /></View>
-          <Text accessibilityLiveRegion="polite" style={s.phase}>{phases[phase]}</Text>
+          <View style={s.phasePill}>
+            <Text accessibilityLiveRegion="polite" style={s.phase}>{phases[phase]}</Text>
+          </View>
           {!live && phase !== 'leaving' && <Text style={s.note}>
             接通后，系统会把你的话转成文字，再朗读搭档的回复。系统语音服务可能联网。Nexis 只保存对话文字，不保存录音。{useModel ? '文字会发送给当前模型。' : '当前使用离线练习回复。'}
           </Text>}
           {!!partial && <Text style={s.subtitle}>{partial}</Text>}
           {turn && !partial && <View style={s.box}>
-            <Text style={s.meta}>你{turn.mood ? '  ·  可能' + moods[turn.mood] : ''}</Text>
+            <Text style={s.meta}>你{turn.mood ? ' · 可能' + moods[turn.mood] : ''}</Text>
             <Text style={s.note}>{turn.userTranscript}</Text>
             {!!turn.correction && <Text style={s.correct}>建议说  {turn.correction.corrected}</Text>}
             <Text style={s.subtitle}>{turn.assistantReply}</Text>
             <Text style={s.note}>{turn.translation}</Text>
-            {turn.engine === 'fallback' && <Text style={s.meta}>模型暂不可用，已使用离线回复</Text>}
+            {turn.engine === 'fallback' && <Text style={s.meta}>离线回复</Text>}
           </View>}
           {!!error && <Text style={s.problem}>{error}</Text>}
         </ScrollView>
         {live && typing && <View style={s.bar}>
-          <TextInput style={s.input} placeholder="输入一句话…" placeholderTextColor="#aea1bb" maxLength={1000}
+          <TextInput style={s.input} placeholder="输入一句话…" placeholderTextColor={colors.inkMuted} maxLength={1000}
             value={draft} editable={phase === 'paused'} onChangeText={setDraft} />
-          <Pressable disabled={!draft.trim() || phase !== 'paused'} onPress={() => submit(draft, false)}><Text style={s.phase}>发送</Text></Pressable>
+          <Pressable disabled={!draft.trim() || phase !== 'paused'}
+            style={({ pressed }) => pressed && !!draft.trim() && phase === 'paused' && pressFeedback}
+            onPress={() => submit(draft, false)}>
+            <Text style={s.phase}>发送</Text>
+          </Pressable>
         </View>}
         {phase === 'idle' && <>
-          <Pressable style={s.primary} onPress={() => connect(true)}><Text style={s.dark}>接通并说话</Text></Pressable>
-          <Pressable onPress={() => connect(false)}><Text style={s.control}>仅打字，听回复</Text></Pressable>
+          <Pressable style={({ pressed }) => [s.primary, pressed && s.primaryPressed]} onPress={() => connect(true)}>
+            <Text style={s.primaryText}>接通并说话</Text>
+          </Pressable>
+          <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => connect(false)}>
+            <Text style={s.controlLink}>仅打字，听回复</Text>
+          </Pressable>
         </>}
         {live && phase !== 'waiting' && <View style={s.bar}>
           {phase === 'paused' ? (
-            <Pressable style={s.button} onPress={() => { setTyping(false); hear(); }}><Text style={s.control}>继续说话</Text></Pressable>
+            <Pressable style={({ pressed }) => [s.button, pressed && pressFeedback]} onPress={() => { setTyping(false); hear(); }}>
+              <Text style={s.control}>继续说话</Text>
+            </Pressable>
           ) : (
-            <Pressable style={s.button} onPress={() => pause()}><Text style={s.control}>{phase === 'speaking' ? '打断朗读' : '静音暂停'}</Text></Pressable>
+            <Pressable style={({ pressed }) => [s.button, pressed && pressFeedback]} onPress={() => pause()}>
+              <Text style={s.control}>{phase === 'speaking' ? '打断朗读' : '静音暂停'}</Text>
+            </Pressable>
           )}
-          <Pressable style={s.button} onPress={() => { pause(); setTyping(!typing); }}><Text style={s.control}>{typing ? '收起键盘' : '改用文字'}</Text></Pressable>
-          {!!turn && phase === 'paused' && <Pressable style={s.button} onPress={() => speak(turn.assistantReply, false)}><Text style={s.control}>重听</Text></Pressable>}
+          <Pressable style={({ pressed }) => [s.button, pressed && pressFeedback]} onPress={() => { pause(); setTyping(!typing); }}>
+            <Text style={s.control}>{typing ? '收起键盘' : '改用文字'}</Text>
+          </Pressable>
+          {!!turn && phase === 'paused' && (
+            <Pressable style={({ pressed }) => [s.button, pressed && pressFeedback]} onPress={() => speak(turn.assistantReply, false)}>
+              <Text style={s.control}>重听</Text>
+            </Pressable>
+          )}
         </View>}
-        <Pressable onPress={phase === 'leaving' ? () => navigation.goBack() : leave}>
-          <Text style={s.end}>{live ? '挂断' : '返回聊天'}</Text>
+        <Pressable style={({ pressed }) => [live ? s.endPill : s.backWrap, pressed && pressFeedback]}
+          onPress={phase === 'leaving' ? () => navigation.goBack() : leave}>
+          <Text style={live ? s.end : s.backText}>{live ? '挂断' : '返回聊天'}</Text>
         </Pressable>
       </KeyboardAvoidingView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
   page: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 540, paddingHorizontal: 22, gap: 10 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  title: { fontSize: 20, fontWeight: '700', color: '#fff4ed' },
-  meta: { color: '#d7bdce', fontSize: 13 },
+  title: { fontFamily: fonts.serif, fontSize: 21, fontWeight: '600', color: colors.ink },
+  meta: { ...typography.caption, fontSize: 13, fontVariant: ['tabular-nums'] },
   thread: { paddingVertical: 12, alignItems: 'center', gap: 14 },
-  art: { width: '64%', maxWidth: 228, aspectRatio: 0.77, borderRadius: 28, overflow: 'hidden' },
-  phase: { fontSize: 16, color: '#ffbdbe', fontWeight: '700', paddingVertical: 6 },
-  box: { backgroundColor: '#30293f', borderRadius: 20, padding: 14, gap: 8, alignSelf: 'stretch' },
-  subtitle: { color: '#fff9f2', fontWeight: '600', fontSize: 17, lineHeight: 25 },
-  note: { color: '#ddd2e7', fontSize: 15, lineHeight: 23 },
-  correct: { color: '#a6dfd3', fontSize: 14 },
-  problem: { color: '#ffb0be', lineHeight: 21 },
-  input: { color: 'white', fontSize: 16, flex: 1, backgroundColor: '#30283f', padding: 12, borderRadius: 15 },
-  button: { flex: 1, backgroundColor: '#352d45', borderRadius: 20 },
-  control: { color: '#ffefec', textAlign: 'center', paddingVertical: 14, fontWeight: '600' },
-  primary: { backgroundColor: '#ffb0b7', borderRadius: 25, padding: 15 },
-  dark: { color: '#341e2b', fontWeight: '700', fontSize: 16, textAlign: 'center' },
-  end: { color: '#ff98a3', fontSize: 16, textAlign: 'center', fontWeight: '700', paddingVertical: 11 },
+  art: { width: '62%', maxWidth: 228, aspectRatio: 0.77, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.portraitBg, borderWidth: 1, borderColor: colors.border, ...shadows.soft },
+  phasePill: { backgroundColor: colors.surfaceAccent, paddingHorizontal: 14, paddingVertical: 6, borderRadius: radius.pill },
+  phase: { fontSize: 13, color: colors.primaryText, fontWeight: '600' },
+  box: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 15, gap: 8, alignSelf: 'stretch', ...shadows.soft },
+  subtitle: { ...typography.quote, fontSize: 17, lineHeight: 26 },
+  note: { ...typography.bodyMuted, fontSize: 14, lineHeight: 22 },
+  correct: { color: colors.primaryText, fontSize: 13, fontWeight: '600' },
+  problem: { color: colors.danger, fontSize: 13, lineHeight: 20 },
+  input: { color: colors.ink, fontSize: 15, flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, padding: 12, borderRadius: radius.md },
+  button: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md },
+  control: { color: colors.ink, textAlign: 'center', paddingVertical: 12, fontWeight: '500', fontSize: 14 },
+  controlLink: { color: colors.primaryText, textAlign: 'center', paddingVertical: 10, fontWeight: '500', fontSize: 14 },
+  primary: { backgroundColor: colors.primary, borderRadius: radius.md, padding: 14 },
+  primaryPressed: { backgroundColor: colors.primaryPressed },
+  primaryText: { color: colors.inkInverse, fontWeight: '600', fontSize: 15, textAlign: 'center' },
+  endPill: { backgroundColor: colors.dangerSoft, borderRadius: radius.pill, paddingVertical: 12, alignItems: 'center' },
+  end: { color: colors.danger, fontSize: 15, fontWeight: '600' },
+  backWrap: { paddingVertical: 10, alignItems: 'center' },
+  backText: { color: colors.inkSecondary, fontSize: 14, fontWeight: '500' },
 });

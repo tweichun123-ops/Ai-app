@@ -150,7 +150,7 @@ VIP_PLANS = economy.VIP_PLANS
 CLOSET_ITEMS = [
     {
         "itemCode": "suit_midnight_date",
-        "name": "午夜约会西装",
+        "name": "深蓝剪裁西装",
         "rarity": "SSR",
         "tab": "all",
         "heartCost": 0,
@@ -158,7 +158,7 @@ CLOSET_ITEMS = [
     },
     {
         "itemCode": "sweater_first_snow",
-        "name": "初雪告白毛衣",
+        "name": "燕麦色针织毛衣",
         "rarity": "Rare",
         "tab": "rare",
         "heartCost": 299,
@@ -166,7 +166,7 @@ CLOSET_ITEMS = [
     },
     {
         "itemCode": "shirt_ceo_black",
-        "name": "霸总黑衬衫",
+        "name": "极简黑衬衫",
         "rarity": "Common",
         "tab": "free",
         "heartCost": 150,
@@ -174,7 +174,7 @@ CLOSET_ITEMS = [
     },
     {
         "itemCode": "jacket_star_denim",
-        "name": "星光摇滚夹克",
+        "name": "水洗牛仔夹克",
         "rarity": "SSR",
         "tab": "weekly_new",
         "heartCost": 520,
@@ -909,7 +909,7 @@ class JsonHandler(BaseHTTPRequestHandler):
             result = economy.claim_daily_quest_chest(user.user_id, state, persona, chat.today(state.get("tzOffset", 480)))
         except ValueError as error:
             return self._send(400, {"message": str(error)})
-        self._send(200, {"message": f"宝箱已开启：+{result['reward']} 心动值", "data": result})
+        self._send(200, {"message": f"每日完成奖励已领取：+{result['reward']} 心动值", "data": result})
 
     def handle_streak_freeze_buy(self, path: str):
         user, _session = self._require_user_auth(path)
@@ -1217,7 +1217,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         if not item.get("isFree") and item_code not in owned:
             hearts = economy.wallet_summary(user.user_id)["hearts"]
             return self._send(402, {
-                "message": "请先使用心动值或开通 VIP 解锁该穿搭",
+                "message": "请先使用心动值或开通会员解锁该穿搭",
                 "data": {"itemCode": item_code, "heartCost": item["heartCost"], "hearts": hearts},
             })
 
@@ -1353,7 +1353,7 @@ class JsonHandler(BaseHTTPRequestHandler):
                     "subscription": economy.subscription_status(user.user_id),
                     "vipValueAnchor": analytics.variant(user.user_id, "vip_value_anchor"),
                     "hearts": economy.wallet_summary(user.user_id)["hearts"],
-                    "cta": "立即开启心动时刻",
+                    "cta": "确认开通会员",
                 }
             },
         )

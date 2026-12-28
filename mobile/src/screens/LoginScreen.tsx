@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { GradientButton } from '../components/GradientButton';
 import { Character } from '../components/Character';
 import { read } from '../services/voice';
+import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { AvatarTemplate, defaultProfile, LanguageOption } from '../types/customization';
 import { ApiError, errorText, guestLogin, login, sendCode, trackPublic } from '../services/api';
 import { getOrCreateAnonymousId, readLandingAttribution } from '../services/persist';
@@ -21,18 +21,18 @@ const showcase: { key: AvatarTemplate; label: string; tag: string }[] = [
 const teasers: Record<LanguageOption, { label: string; line: string; zh: string }> = {
   'en-US': {
     label: '英语',
-    line: "I saved two seats for us. Ready to practice a little today?",
+    line: 'I saved two seats for us. Ready to practice a little today?',
     zh: '我留好了两个位置。今天一起轻松练一句吧？',
   },
   'ja-JP': {
     label: '日语',
     line: 'ねえ、今日は鎌倉の海を見に行かない？',
-    zh: '呐，今天要不要一起去镰仓看海？',
+    zh: '今天有空的话，要不要一起去镰仓看海？',
   },
   'ko-KR': {
     label: '韩语',
     line: '오늘 한강에서 라면 먹을래? 내가 기다릴게.',
-    zh: '今天去汉江边吃拉面吗？我等你呀。',
+    zh: '傍晚一起去汉江边吹吹风、吃碗拉面吗？',
   },
 };
 
@@ -49,6 +49,7 @@ export function LoginScreen() {
   const [code, setCode] = useState('');
   const [inviteCode, setInviteCode] = useState(attrib.inviteCode || '');
   const [showInvite, setShowInvite] = useState(Boolean(attrib.inviteCode));
+  const [showPhoneLogin, setShowPhoneLogin] = useState(Boolean(expired));
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
@@ -114,7 +115,7 @@ export function LoginScreen() {
     ]);
     stopVoice.current = read(item.line, selectedLang, 1, 0.92, ok => {
       setPlaying(false);
-      if (!ok) setMessage('当前设备暂不支持语音试听，仍可直接试聊。');
+      if (!ok) setMessage('当前设备暂不支持语音试听，仍可直接体验。');
     }, () => {});
   }
 
@@ -168,18 +169,21 @@ export function LoginScreen() {
   const currentTeaser = teasers[selectedLang];
 
   return (
-    <LinearGradient colors={['#38233d', '#171425', '#100f1b']} style={{ flex: 1 }}>
+    <View style={s.root}>
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
         <View style={s.form}>
-          <View style={s.brandRow}>
-            <Text style={s.brand}>Nexis   ✦</Text>
-            <Text style={s.badge}>EN · JA · KO</Text>
+          <View style={s.headerBlock}>
+            <View style={s.brandRow}>
+              <Text style={s.brand}>Nexis</Text>
+              <Text style={s.badge}>EN · JA · KO</Text>
+            </View>
+            <Text style={s.tagline}>轻盈的三语日常陪伴</Text>
           </View>
 
           {!!attrib.inviteCode && (
             <View style={s.attribBanner}>
               <Text style={s.attribText}>
-                已自动填入邀请码 {attrib.inviteCode} · 注册/试聊即领 +150 ♥
+                已自动填入邀请码 {attrib.inviteCode} · 体验或注册即领 +150 心意
               </Text>
             </View>
           )}
@@ -193,8 +197,9 @@ export function LoginScreen() {
               <Text style={s.heroName}>{currentHero.label}</Text>
               <Text style={s.quoteLine}>{currentTeaser.line}</Text>
               <Text style={s.quoteZh}>{currentTeaser.zh}</Text>
-              <Pressable onPress={playTeaser} style={s.voiceBtn}>
-                <Text style={s.voiceBtnText}>{playing ? '⏹ 停止试听' : '♪ 试听他的开场白'}</Text>
+              <Pressable onPress={playTeaser}
+                style={({ pressed }) => [s.voiceBtn, pressed && pressFeedback]}>
+                <Text style={s.voiceBtnText}>{playing ? '停止试听' : '试听开场语音'}</Text>
               </Pressable>
             </View>
           </View>
@@ -214,7 +219,7 @@ export function LoginScreen() {
                     },
                   ]);
                 }}
-                style={[s.heroPill, selectedTemplate === h.key && s.heroPillActive]}
+                style={({ pressed }) => [s.heroPill, selectedTemplate === h.key && s.heroPillActive, pressed && pressFeedback]}
               >
                 <Text style={[s.heroPillText, selectedTemplate === h.key && s.heroPillTextActive]}>{h.label}</Text>
               </Pressable>
@@ -236,7 +241,7 @@ export function LoginScreen() {
                     },
                   ]);
                 }}
-                style={[s.langPill, selectedLang === lang && s.langPillActive]}
+                style={({ pressed }) => [s.langPill, selectedLang === lang && s.langPillActive, pressed && pressFeedback]}
               >
                 <Text style={[s.langPillText, selectedLang === lang && s.langPillTextActive]}>
                   {teasers[lang].label}模式
@@ -246,17 +251,24 @@ export function LoginScreen() {
           </View>
 
           <GradientButton
-            title={busy ? '请稍候…' : `和「${currentHero.label}」1 秒试聊（${currentTeaser.label}）`}
+            title={busy ? '请稍候…' : `开始体验 · ${currentHero.label}（${currentTeaser.label}）`}
             onPress={enterAsGuest}
             disabled={busy}
           />
-          <Text style={s.guestHint}>免验证码直进聊天 · 送 100 心动值 + 七日签到第 3 天送连胜冻结卡</Text>
+          <Text style={s.guestHint}>无需验证直接体验 · 初始 100 心动值 · 签到第 3 天赠保护卡</Text>
 
-          <Pressable onPress={() => setShowInvite(v => !v)}>
-            <Text style={s.inviteToggle}>
-              {showInvite ? '▾ 收起邀请码' : '▸ 填写好友邀请码（双方各得 150 心动值）'}
-            </Text>
-          </Pressable>
+          <View style={s.utilityRow}>
+            <Pressable onPress={() => setShowInvite(v => !v)} hitSlop={6}
+              style={({ pressed }) => pressed && pressFeedback}>
+              <Text style={s.utilityLink}>{showInvite ? '收起邀请码' : '填写邀请码'}</Text>
+            </Pressable>
+            <Text style={s.utilityDot}>·</Text>
+            <Pressable onPress={() => setShowPhoneLogin(v => !v)} hitSlop={6}
+              style={({ pressed }) => pressed && pressFeedback}>
+              <Text style={s.utilityLink}>{showPhoneLogin ? '收起手机号登录' : '手机号登录'}</Text>
+            </Pressable>
+          </View>
+
           {showInvite && (
             <TextInput
               editable={!busy}
@@ -264,89 +276,104 @@ export function LoginScreen() {
               onChangeText={value => setInviteCode(value.toUpperCase())}
               maxLength={12}
               autoCapitalize="characters"
-              placeholder="例如：NX1A2B3C"
-              placeholderTextColor="#b7adc3"
+              placeholder="输入好友邀请码（双方各得 150 心动值）"
+              placeholderTextColor={colors.inkMuted}
               style={s.input}
             />
           )}
 
-          <View style={s.dividerRow}>
-            <View style={s.dividerLine} />
-            <Text style={s.dividerText}>或使用手机号登录</Text>
-            <View style={s.dividerLine} />
-          </View>
+          {showPhoneLogin && (
+            <View style={s.phoneCard}>
+              <Text style={s.phoneCardTitle}>手机号登录</Text>
+              <TextInput
+                editable={!busy}
+                value={phone}
+                onChangeText={value => { setPhone(value); setWait(0); setCode(''); setMessage(''); }}
+                keyboardType="phone-pad"
+                maxLength={11}
+                placeholder="11 位测试号码"
+                placeholderTextColor={colors.inkMuted}
+                style={s.input}
+              />
+              <View style={s.row}>
+                <TextInput
+                  editable={!busy}
+                  value={code}
+                  onChangeText={setCode}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="6 位验证码"
+                  placeholderTextColor={colors.inkMuted}
+                  style={[s.input, { flex: 1 }]}
+                />
+                <Pressable disabled={busy || wait > 0} onPress={() => submit(true)}
+                  style={({ pressed }) => [s.send, pressed && !busy && wait === 0 && pressFeedback]}>
+                  <Text style={s.sendText}>{wait ? `${wait}s 后重试` : '获取验证码'}</Text>
+                </Pressable>
+              </View>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }}
+                onPress={() => setConsent(!consent)}
+                style={({ pressed }) => [s.checkRow, pressed && pressFeedback]}>
+                <View style={[s.checkBox, consent && s.checkBoxActive]}>
+                  {consent && <View style={s.checkMark} />}
+                </View>
+                <Text style={[s.note, { flex: 1 }]}>我同意演示使用协议和隐私说明。仅用虚构号码，聊天、记忆及偏好保存在本机。</Text>
+              </Pressable>
+              <GradientButton variant="secondary" title={busy ? '请稍候…' : '确认登录'} onPress={() => submit(false)} disabled={busy} />
+            </View>
+          )}
 
-          <TextInput
-            editable={!busy}
-            value={phone}
-            onChangeText={value => { setPhone(value); setWait(0); setCode(''); setMessage(''); }}
-            keyboardType="phone-pad"
-            maxLength={11}
-            placeholder="11 位测试号码"
-            placeholderTextColor="#b7adc3"
-            style={s.input}
-          />
-          <View style={s.row}>
-            <TextInput
-              editable={!busy}
-              value={code}
-              onChangeText={setCode}
-              keyboardType="number-pad"
-              maxLength={6}
-              placeholder="6 位验证码"
-              placeholderTextColor="#b7adc3"
-              style={[s.input, { flex: 1 }]}
-            />
-            <Pressable disabled={busy || wait > 0} onPress={() => submit(true)} style={s.send}>
-              <Text style={s.accent}>{wait ? `${wait}s 后重试` : '获取验证码'}</Text>
-            </Pressable>
-          </View>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)}>
-            <Text style={s.note}>{consent ? '☑' : '☐'}  我同意演示使用协议和隐私说明。仅用虚构号码，聊天、记忆及偏好保存在本机。</Text>
-          </Pressable>
           {!!message && <Text accessibilityLiveRegion="polite" style={s.accent}>{message}</Text>}
-          <GradientButton variant="secondary" title={busy ? '请稍候…' : '手机号登录  →'} onPress={() => submit(false)} disabled={busy} />
         </View>
       </ScrollView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  page: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 32 },
-  form: { width: '100%', maxWidth: 440, gap: 12 },
+  root: { flex: 1, backgroundColor: colors.bg },
+  page: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 36 },
+  form: { width: '100%', maxWidth: 432, gap: 14 },
+  headerBlock: { gap: 4 },
   brandRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  brand: { color: '#ffb6ad', fontWeight: '800', fontSize: 23, letterSpacing: 1 },
-  badge: { color: '#a6e7cd', fontSize: 11, fontWeight: '800', backgroundColor: '#ffffff14', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10 },
-  attribBanner: { backgroundColor: '#1f3a34', borderWidth: 1, borderColor: '#95e1cf66', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
-  attribText: { color: '#a6e7cd', fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  showcaseCard: { flexDirection: 'row', gap: 12, padding: 12, borderRadius: 20, backgroundColor: '#251c35cc', borderWidth: 1, borderColor: '#ff9baf44', alignItems: 'center' },
-  art: { width: 108, height: 140, borderRadius: 16, overflow: 'hidden' },
-  heroInfo: { flex: 1, gap: 5 },
-  heroTag: { color: '#ffc3b5', fontSize: 11, fontWeight: '700' },
-  heroName: { color: '#fff3eb', fontSize: 17, fontWeight: '800' },
-  quoteLine: { color: '#fff8f2', fontSize: 13, lineHeight: 19, fontStyle: 'italic' },
-  quoteZh: { color: '#d5c8dd', fontSize: 12, lineHeight: 17 },
-  voiceBtn: { alignSelf: 'flex-start', marginTop: 2, backgroundColor: '#52304c', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
-  voiceBtnText: { color: '#ffd9dc', fontSize: 12, fontWeight: '700' },
+  brand: { ...typography.brand },
+  tagline: { ...typography.bodyMuted, fontSize: 13 },
+  badge: { color: colors.inkSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 0.8, backgroundColor: colors.surfaceMuted, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden' },
+  attribBanner: { backgroundColor: colors.surfaceAccent, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
+  attribText: { color: colors.primaryText, fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  showcaseCard: { flexDirection: 'row', gap: 16, padding: 16, borderRadius: radius.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', ...shadows.soft },
+  art: { width: 116, height: 152, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
+  heroInfo: { flex: 1, gap: 6 },
+  heroTag: { ...typography.overline },
+  heroName: { ...typography.h1 },
+  quoteLine: { ...typography.quote, fontSize: 13.5, lineHeight: 20 },
+  quoteZh: { ...typography.bodyMuted, fontSize: 12.5, lineHeight: 19 },
+  voiceBtn: { alignSelf: 'flex-start', marginTop: 4, backgroundColor: colors.surfaceAccent, borderRadius: radius.pill, paddingHorizontal: 13, paddingVertical: 6 },
+  voiceBtnText: { color: colors.primaryText, fontSize: 12, fontWeight: '600' },
   pillScroll: { gap: 8, paddingVertical: 2 },
-  heroPill: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 14, backgroundColor: '#2b243c', borderWidth: 1, borderColor: '#ffffff1f' },
-  heroPillActive: { backgroundColor: '#69344f', borderColor: '#ff9baf' },
-  heroPillText: { color: '#d7cae3', fontSize: 12, fontWeight: '600' },
-  heroPillTextActive: { color: '#fff5ee', fontWeight: '700' },
+  heroPill: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
+  heroPillActive: { backgroundColor: colors.primary },
+  heroPillText: { color: colors.inkSecondary, fontSize: 12.5, fontWeight: '500' },
+  heroPillTextActive: { color: colors.inkInverse, fontWeight: '600' },
   langRow: { flexDirection: 'row', gap: 8 },
-  langPill: { flex: 1, paddingVertical: 8, borderRadius: 14, backgroundColor: '#252038', alignItems: 'center', borderWidth: 1, borderColor: '#ffffff1a' },
-  langPillActive: { backgroundColor: '#95e1cf', borderColor: '#95e1cf' },
-  langPillText: { color: '#d8c8ff', fontSize: 12, fontWeight: '700' },
-  langPillTextActive: { color: '#14332a' },
-  note: { color: '#d5c8dd', fontSize: 12, lineHeight: 19 },
-  guestHint: { color: '#a8d9cd', fontSize: 12, lineHeight: 18, textAlign: 'center' },
-  inviteToggle: { color: '#ffc3b5', fontSize: 13, fontWeight: '600', textAlign: 'center', paddingVertical: 2 },
-  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 2 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: '#ffffff24' },
-  dividerText: { color: '#a89cb8', fontSize: 12 },
-  input: { color: 'white', backgroundColor: '#312b41', borderRadius: 14, paddingHorizontal: 16, height: 48 },
+  langPill: { flex: 1, paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, alignItems: 'center' },
+  langPillActive: { backgroundColor: colors.primarySoft },
+  langPillText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500' },
+  langPillTextActive: { color: colors.primaryText, fontWeight: '600' },
+  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 2 },
+  checkBox: { width: 17, height: 17, borderRadius: 4, borderWidth: 1.5, borderColor: colors.borderStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  checkBoxActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  checkMark: { width: 5, height: 9, borderRightWidth: 1.8, borderBottomWidth: 1.8, borderColor: colors.inkInverse, transform: [{ rotate: '45deg' }, { translateY: -1 }] },
+  note: { color: colors.inkSecondary, fontSize: 12, lineHeight: 19 },
+  guestHint: { ...typography.caption, textAlign: 'center', marginTop: -4 },
+  utilityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingVertical: 2 },
+  utilityLink: { color: colors.primaryText, fontSize: 13, fontWeight: '600' },
+  utilityDot: { color: colors.inkMuted, fontSize: 13 },
+  phoneCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 16, gap: 12, ...shadows.soft },
+  phoneCardTitle: { fontFamily: fonts.serif, color: colors.ink, fontSize: 16, fontWeight: '600' },
+  input: { color: colors.ink, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, paddingHorizontal: 14, height: 46 },
   row: { flexDirection: 'row', gap: 10 },
-  send: { justifyContent: 'center', paddingHorizontal: 14, backgroundColor: '#492d46', borderRadius: 14 },
-  accent: { color: '#ffb8bb', lineHeight: 20 },
+  send: { justifyContent: 'center', paddingHorizontal: 14, backgroundColor: colors.surfaceMuted, borderRadius: radius.md },
+  sendText: { color: colors.ink, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  accent: { color: colors.danger, fontSize: 13, lineHeight: 20, textAlign: 'center' },
 });

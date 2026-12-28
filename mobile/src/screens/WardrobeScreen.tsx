@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { GradientButton } from '../components/GradientButton';
@@ -7,6 +7,8 @@ import { Character } from '../components/Character';
 import { HeartPoints } from '../components/HeartPoints';
 import { errorText, Outfit } from '../services/api';
 import { useAccount } from '../services/session';
+import { outfitImages } from '../theme/assets';
+import { colors, fonts, pressFeedback, radius, rarityLabels, shadows, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Wardrobe'>;
@@ -14,11 +16,13 @@ const categoryTabs = [
   { key: 'all', label: '全部' },
   { key: 'free', label: '免费' },
   { key: 'weekly_new', label: '本周上新' },
-  { key: 'rare', label: '稀有' },
+  { key: 'rare', label: '精选' },
 ];
 
 export function WardrobeScreen({ navigation }: Props) {
-  const { api, profile, hearts, isVip, setHeartsBalance, setVipActive, signOut } = useAccount();
+  const { api, profile, hearts, isVip, setHeartsBalance, setVipActive } = useAccount();
+  const { width } = useWindowDimensions();
+  const wide = width >= 640;
   const [tab, setTab] = useState('all');
   const [items, setItems] = useState<Outfit[]>([]);
   const [selected, setSelected] = useState<Outfit>();
@@ -49,13 +53,12 @@ export function WardrobeScreen({ navigation }: Props) {
     return () => { active = false; };
   }, [api, tab, reload, setHeartsBalance, setVipActive]));
 
-  async function choose(item?: Outfit) {
+  async function choose(item: Outfit) {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
       setReset(false);
-      if (!item) return await signOut();
       const preview = await api.preview(item.itemCode);
       setSelected(items.find(row => row.itemCode === preview.itemCode));
     } catch (e) {
@@ -79,67 +82,110 @@ export function WardrobeScreen({ navigation }: Props) {
 
   function itemBadge(item: Outfit) {
     if (item.isWearing) return '已穿戴';
-    if (item.isOwned) return item.isFree ? '免费 · 已拥有' : isVip ? 'VIP 免费' : '已拥有';
-    return `♥ ${item.heartCost} 解锁`;
+    if (item.isOwned) return item.isFree ? '免费' : isVip ? '会员免费' : '已拥有';
+    return `${item.heartCost} 心动值`;
   }
 
+  function rarityLabel(raw: Outfit['rarity']) {
+    const key = raw.toLowerCase() as 'common' | 'rare' | 'ssr';
+    return rarityLabels[key] || raw;
+  }
+
+  const previewSection = (
+    <View style={wide ? s.previewCol : s.previewTop}>
+      <View style={s.art}><Character profile={profile!} outfit={reset ? null : selected?.itemCode} /></View>
+      <View style={s.previewMetaRow}>
+        <Text style={s.previewName}>{busy ? '加载中…' : reset ? '初始造型' : selected?.name || '请选择服装'}</Text>
+        {items.some(item => item.isWearing) && (
+          <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback} onPress={restore}>
+            <Text style={s.smallAction}>{reset ? '确认恢复初始' : '预览初始'}</Text>
+          </Pressable>
+        )}
+      </View>
+      {selected && !reset && (
+        <GradientButton
+          disabled={busy}
+          title={selected.isWearing ? '查看穿搭' : selected.isOwned ? '试穿详情' : `解锁并试穿（${selected.heartCost} 心动值）`}
+          onPress={() => navigation.navigate('OutfitDetail', { outfit: selected })}
+        />
+      )}
+    </View>
+  );
+
+  const listSection = (
+    <View style={wide ? s.listCol : s.listGrid}>
+      {items.map(item => {
+        const thumb = outfitImages[item.itemCode];
+        return (
+          <Pressable key={item.itemCode} disabled={busy} onPress={() => choose(item)}
+            style={({ pressed }) => [
+              s.item,
+              wide ? s.rowItem : s.gridItem,
+              selected?.itemCode === item.itemCode && s.active,
+              pressed && !busy && pressFeedback,
+            ]}>
+            {!!thumb && (
+              <View style={wide ? s.thumbRowWrap : s.thumbGridWrap}>
+                <Image source={thumb} resizeMode="cover" accessible={false} style={s.thumbImg} />
+              </View>
+            )}
+            <View style={wide ? s.itemBodyRow : s.itemBodyGrid}>
+              <Text style={s.meta}>{rarityLabel(item.rarity)} · {itemBadge(item)}</Text>
+              <Text style={s.name}>{item.name}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
   return (
-    <ScrollView style={{ backgroundColor: '#171425' }} contentContainerStyle={s.page}>
+    <ScrollView style={s.root} contentContainerStyle={s.page}>
       <View style={s.bar}>
-        <Pressable onPress={() => navigation.goBack()}><Text style={s.link}>← 聊天</Text></Pressable>
+        <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => navigation.goBack()}>
+          <Text style={s.link}>← 聊天</Text>
+        </Pressable>
         <View style={{ flex: 1 }} />
         <HeartPoints value={hearts} />
-        <Pressable onPress={() => navigation.navigate('Subscription')} style={s.vipPill}>
-          <Text style={s.vipText}>{isVip ? 'VIP 已开通' : 'VIP 权益'}</Text>
+        <Pressable onPress={() => navigation.navigate('Subscription')}
+          style={({ pressed }) => [s.vipPill, isVip && s.vipPillActive, pressed && pressFeedback]}>
+          <Text style={[s.vipText, isVip && s.vipTextActive]}>{isVip ? '已享会员' : '会员权益'}</Text>
         </Pressable>
       </View>
 
-      <View style={s.subBar}>
-        <Pressable disabled={busy} onPress={() => navigation.navigate('EditCompanion')}><Text style={s.smallLink}>调整搭档</Text></Pressable>
-        <Pressable disabled={busy} onPress={() => choose()}><Text style={s.smallLink}>退出登录</Text></Pressable>
+      <View style={s.titleRow}>
+        <Text style={s.title}>{profile!.nickname}，今天穿哪套？</Text>
+        <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback}
+          onPress={() => navigation.navigate('EditCompanion')}>
+          <Text style={s.smallLink}>调整搭档</Text>
+        </Pressable>
       </View>
-
-      <Text style={s.title}>{profile!.nickname}，今天穿哪套？</Text>
-      <Text style={s.note}>点选试穿。付费穿搭可用心动值解锁，或开通 VIP 免费穿戴。</Text>
+      <Text style={s.note}>点选试穿。部分穿搭可用心动值解锁，或开通会员免费穿戴。</Text>
 
       <View style={s.tabs}>
         {categoryTabs.map(t => (
-          <Pressable key={t.key} onPress={() => setTab(t.key)} style={[s.tab, tab === t.key && s.tabActive]}>
+          <Pressable key={t.key} onPress={() => setTab(t.key)}
+            style={({ pressed }) => [s.tab, tab === t.key && s.tabActive, pressed && pressFeedback]}>
             <Text style={[s.tabText, tab === t.key && s.tabTextActive]}>{t.label}</Text>
           </Pressable>
         ))}
       </View>
 
-      <View style={s.split}>
-        <View style={{ flex: 4, gap: 12 }}>
-          {items.map(item => (
-            <Pressable key={item.itemCode} disabled={busy} onPress={() => choose(item)}
-              style={[s.item, selected?.itemCode === item.itemCode && s.active]}>
-              <Text style={s.meta}>{item.rarity.toUpperCase()}  ·  {itemBadge(item)}</Text>
-              <Text style={s.name}>{item.name}</Text>
-            </Pressable>
-          ))}
+      {wide ? (
+        <View style={s.split}>
+          {listSection}
+          {previewSection}
         </View>
-        <View style={{ flex: 5, gap: 14 }}>
-          <View style={s.art}><Character profile={profile!} outfit={reset ? null : selected?.itemCode} /></View>
-          <Text style={s.name}>{busy ? '加载中…' : reset ? '初始造型' : selected?.name || '请选择左侧服装'}</Text>
-          {selected && !reset && (
-            <GradientButton
-              disabled={busy}
-              title={selected.isWearing ? '查看穿搭' : selected.isOwned ? '试穿详情' : `解锁并试穿（♥ ${selected.heartCost}）`}
-              onPress={() => navigation.navigate('OutfitDetail', { outfit: selected })}
-            />
-          )}
-          {items.some(item => item.isWearing) && (
-            <Pressable disabled={busy} onPress={restore}>
-              <Text style={s.link}>{reset ? '确认恢复初始造型' : '预览初始造型'}</Text>
-            </Pressable>
-          )}
+      ) : (
+        <View style={s.stacked}>
+          {previewSection}
+          {listSection}
         </View>
-      </View>
+      )}
+
       {!!error && (
-        <Pressable disabled={busy} onPress={() => setReload(v => v + 1)}>
-          <Text style={s.link}>{error} · 重新加载</Text>
+        <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback} onPress={() => setReload(v => v + 1)}>
+          <Text style={s.errorText}>{error} · 重新加载</Text>
         </Pressable>
       )}
     </ScrollView>
@@ -147,24 +193,43 @@ export function WardrobeScreen({ navigation }: Props) {
 }
 
 const s = StyleSheet.create({
-  page: { width: '100%', maxWidth: 780, alignSelf: 'center', paddingVertical: 50, paddingHorizontal: 18, gap: 12 },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  subBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: 18 },
-  vipPill: { backgroundColor: '#5c2d4a', borderWidth: 1, borderColor: '#ff9baf', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14 },
-  vipText: { color: '#ffd9dc', fontSize: 12, fontWeight: '700' },
-  title: { fontSize: 24, color: '#fff3eb', fontWeight: '700' },
-  note: { fontSize: 14, color: '#cdc2d7', lineHeight: 22 },
-  link: { color: '#ffb8bb', paddingVertical: 8, fontWeight: '600' },
-  smallLink: { color: '#d0c2dc', fontSize: 13 },
+  root: { flex: 1, backgroundColor: colors.bg },
+  page: { width: '100%', maxWidth: 780, alignSelf: 'center', paddingVertical: 40, paddingHorizontal: 18, gap: 12 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 4 },
+  vipPill: { backgroundColor: colors.surfaceMuted, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill },
+  vipPillActive: { backgroundColor: colors.surfaceAccent },
+  vipText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '600' },
+  vipTextActive: { color: colors.primaryText },
+  title: { ...typography.display, flex: 1 },
+  note: { ...typography.bodyMuted, fontSize: 13.5 },
+  link: { color: colors.primaryText, paddingVertical: 6, fontWeight: '500' },
+  errorText: { color: colors.danger, paddingVertical: 6, fontWeight: '500' },
+  smallLink: { color: colors.inkMuted, fontSize: 13 },
+  smallAction: { color: colors.primaryText, fontSize: 13, fontWeight: '500' },
   tabs: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  tab: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: '#272339' },
-  tabActive: { backgroundColor: '#ffb2b7' },
-  tabText: { color: '#dfd2e9', fontSize: 13, fontWeight: '600' },
-  tabTextActive: { color: '#35142b' },
-  split: { flexDirection: 'row', gap: 14, marginVertical: 10 },
-  item: { paddingVertical: 12, paddingHorizontal: 10, gap: 6, backgroundColor: '#272339', borderWidth: 1, borderColor: '#38324a', borderRadius: 16 },
-  active: { borderColor: '#ff9baf', backgroundColor: '#472c43' },
-  meta: { fontSize: 11, fontWeight: '700', color: '#fbb7ae' },
-  name: { fontSize: 15, color: '#fff4f1', fontWeight: '600' },
-  art: { width: '100%', aspectRatio: 240 / 312, overflow: 'hidden', borderRadius: 20 },
+  tab: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
+  tabActive: { backgroundColor: colors.primary },
+  tabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500' },
+  tabTextActive: { color: colors.inkInverse, fontWeight: '600' },
+  split: { flexDirection: 'row', gap: 16, marginVertical: 8 },
+  stacked: { gap: 16, marginVertical: 6 },
+  listCol: { flex: 4, gap: 10 },
+  previewCol: { flex: 5, gap: 14 },
+  previewTop: { gap: 12 },
+  previewMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  previewName: { fontFamily: fonts.serif, fontSize: 19, color: colors.ink, fontWeight: '600' },
+  listGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  item: { padding: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, ...shadows.soft },
+  rowItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  gridItem: { width: '48.3%', gap: 9 },
+  thumbRowWrap: { width: 56, height: 72, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceMuted },
+  thumbGridWrap: { width: '100%', aspectRatio: 4 / 5, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceMuted },
+  thumbImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  itemBodyRow: { flex: 1, gap: 4 },
+  itemBodyGrid: { gap: 3, paddingHorizontal: 2, paddingBottom: 2 },
+  active: { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.surfaceAccent },
+  meta: { ...typography.overline, letterSpacing: 0.3, fontSize: 11 },
+  name: { fontSize: 14.5, color: colors.ink, fontWeight: '600' },
+  art: { width: '100%', maxWidth: 320, alignSelf: 'center', aspectRatio: 240 / 312, overflow: 'hidden', borderRadius: radius.xl, backgroundColor: colors.portraitBg, borderWidth: 1, borderColor: colors.border },
 });

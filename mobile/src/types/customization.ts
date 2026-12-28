@@ -33,5 +33,5 @@ export const defaultProfile: CustomizationProfile = {
   humor: 55,
   possessiveness: 45,
   voice: 'kr_soft',
-  nickname: '宝贝',
+  nickname: '朋友',
 };
