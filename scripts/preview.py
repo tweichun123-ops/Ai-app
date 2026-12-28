@@ -5,7 +5,9 @@ from local_ai import local_ai
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
+import re
 import shutil
+from urllib.parse import urlsplit
 import subprocess
 import sys
 from threading import Thread
@@ -15,6 +17,14 @@ MOBILE = ROOT / "mobile"
 sys.path.insert(0, str(ROOT / "backend"))
 from demo_server import JsonHandler
 import push
+
+
+class PreviewHandler(SimpleHTTPRequestHandler):
+    def send_head(self):
+        # Old shared links retain the visible path and query in the browser.
+        if re.fullmatch(r"/invite/NX[A-Z0-9]{4,10}/?", urlsplit(self.path).path, re.I):
+            self.path = "/index.html"
+        return super().send_head()
 
 
 def main():
@@ -27,11 +37,12 @@ def main():
         NEXIS_DEMO_OTP="1",
         EXPO_NO_TELEMETRY="1",
     )
-    required = ("expo", "expo-speech", "expo-speech-recognition", "expo-notifications", "expo-asset")
+    os.environ.setdefault("NEXIS_WEB_URL", "http://127.0.0.1:8081")
+    required = ("expo", "expo-secure-store", "expo-speech", "expo-speech-recognition", "expo-notifications", "expo-asset")
     if "--install" in sys.argv or any(not (MOBILE / "node_modules" / dep).is_dir() for dep in required):
         subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=MOBILE, check=True)
     subprocess.run([npm, "run", "export:web", "--", "--max-workers", "3"], cwd=MOBILE, check=True)
-    static = partial(SimpleHTTPRequestHandler, directory=str(MOBILE / "dist"))
+    static = partial(PreviewHandler, directory=str(MOBILE / "dist"))
     model = local_ai(npm) if "--local-ai" in sys.argv else nullcontext()
     with model, ThreadingHTTPServer(("127.0.0.1", 8000), JsonHandler) as api, \
             ThreadingHTTPServer(("127.0.0.1", 8081), static) as web:

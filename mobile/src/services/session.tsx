@@ -2,7 +2,7 @@ import { cancel } from './notifications';
 import React, { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CustomizationProfile, defaultProfile } from '../types/customization';
 import { Login, userApi } from './api';
-import { clearSession, loadSession, saveSession } from './persist';
+import { clearSession, finishLanding, loadSession, saveSession } from './persist';
 
 type AccountState = {
   api: ReturnType<typeof userApi>;
@@ -47,11 +47,13 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [isVip, setIsVip] = useState(false);
   const [experiments, setExperiments] = useState<Record<string, 'control' | 'treatment'>>({});
   const loginRef = useRef<Login | null>(login);
-  loginRef.current = login;
+
 
   const api = useMemo(() => login && userApi(
     login,
     () => {
+      if (loginRef.current?.user.user_id !== login.user.user_id) return;
+      loginRef.current = null;
       void cancel().catch(() => {});
       clearSession();
       setExpired(true);
@@ -62,8 +64,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
       setExperiments({});
     },
     (refreshed) => {
-      saveSession(refreshed);
-      loginRef.current = refreshed;
+      const current = loginRef.current;
+      if (!current || current.user.user_id !== refreshed.user.user_id) return;
+      const updated = { ...current, session: refreshed.session };
+      saveSession(updated);
+      loginRef.current = updated;
     },
   ), [login]);
 
@@ -84,6 +89,8 @@ export function SessionProvider({ children }: PropsWithChildren) {
   }, [api, refreshGrowth]);
 
   function signIn(next: Login) {
+    finishLanding();
+    loginRef.current = next;
     saveSession(next);
     setExpired(false);
     setProfile(extractProfile(next));
@@ -149,6 +156,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
       } catch {
         // Proceed with local sign-out even if server session is already gone.
       }
+      loginRef.current = null;
       clearSession();
       setLogin(null);
       setProfile(null);

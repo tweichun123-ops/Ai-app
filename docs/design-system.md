@@ -90,10 +90,10 @@
 | 专属约会场景 | `scene_tokyo.jpg` / `scene_paris.jpg` / `scene_coast.jpg` | `1200×675`（16:9） | `Scenery.tsx`（约会卡片、故事页、聊天背景） |
 | 穿搭影棚单品图 | `outfit_suit.jpg` / `outfit_sweater.jpg` / `outfit_shirt.jpg` / `outfit_denim.jpg` | `600×800`（3:4） | `WardrobeScreen.tsx`、`OutfitDetailScreen.tsx` |
 | 三语旅程封面 | `journey_en.jpg` / `journey_ja.jpg` / `journey_ko.jpg` | `1200×675`（16:9） | `JourneyScreen.tsx`（双人旅程顶部封面） |
-| 海报棉麻纸底 | `poster_linen.jpg` | `900×1200`（3:4） | `ShareCardModal.tsx`、`poster.ts` |
+| 海报与信笺棉麻纸底 | `poster_linen.jpg` | `900×1200`（3:4） | `ShareCardModal.tsx`、`poster.ts`、`LifePanel.tsx`（30 天来信信笺）、`Collection.tsx`（手记卡面） |
 | 会员静物头图 | `vip_banner.jpg` | `1200×675`（16:9） | `SubscriptionScreen.tsx` |
 | 品牌图标与站点图标 | `icon.png` / `favicon.png` | `512×512` / `64×64` | `mobile/app.json`（基于 `poster_linen` 纸底 + 衬线 `N.` 徽记合成，待配额恢复可替换为独立 Banana3 图形） |
-| 角色原画与试穿贴图（保留） | `companions.jpg` / `wardrobe.jpg` | `1254×1254` | `Character.tsx`（绑定眨眼/口型/换装坐标，不改动） |
+| 角色原画、职业图鉴与试穿贴图（保留） | `companions.jpg` / `careers.jpg` / `wardrobe.jpg` | `1254×1254` | `Character.tsx`、`Collection.tsx`（`CareerPanel`、`RelationshipPanel`、`AlbumPanel`、`CardDetail`）、`LifePanel.tsx`（绑定 3×2 / 换装坐标，不改动） |
 
 **素材生成约束**：暖白/燕麦/鼠尾草绿/陶土低饱和胶片色调；无画面内文字、水印、霓虹紫粉或塑料 3D 光泽；场景、单品与静物图不出现人脸。
 
