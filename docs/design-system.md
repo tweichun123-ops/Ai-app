@@ -88,14 +88,22 @@
 | 类别 | 文件 | 尺寸 / 比例 | 使用位置 |
 | --- | --- | --- | --- |
 | 专属约会场景 | `scene_tokyo.jpg` / `scene_paris.jpg` / `scene_coast.jpg` | `1200×675`（16:9） | `Scenery.tsx`（约会卡片、故事页、聊天背景） |
-| 穿搭影棚单品图 | `outfit_suit.jpg` / `outfit_sweater.jpg` / `outfit_shirt.jpg` / `outfit_denim.jpg` | `600×800`（3:4） | `WardrobeScreen.tsx`、`OutfitDetailScreen.tsx` |
+| 穿搭影棚单品图（v0.3.0 重绘） | `outfit_suit.jpg` / `outfit_sweater.jpg` / `outfit_shirt.jpg` / `outfit_denim.jpg` | `600×800`（3:4） | `WardrobeScreen.tsx`、`OutfitDetailScreen.tsx`（买手店自然光静物陈列） |
 | 三语旅程封面 | `journey_en.jpg` / `journey_ja.jpg` / `journey_ko.jpg` | `1200×675`（16:9） | `JourneyScreen.tsx`（双人旅程顶部封面） |
 | 海报与信笺棉麻纸底 | `poster_linen.jpg` | `900×1200`（3:4） | `ShareCardModal.tsx`、`poster.ts`、`LifePanel.tsx`（30 天来信信笺）、`Collection.tsx`（手记卡面） |
 | 会员静物头图 | `vip_banner.jpg` | `1200×675`（16:9） | `SubscriptionScreen.tsx` |
-| 品牌图标与站点图标 | `icon.png` / `favicon.png` | `512×512` / `64×64` | `mobile/app.json`（基于 `poster_linen` 纸底 + 衬线 `N.` 徽记合成，待配额恢复可替换为独立 Banana3 图形） |
-| 角色原画、职业图鉴与试穿贴图（保留） | `companions.jpg` / `careers.jpg` / `wardrobe.jpg` | `1254×1254` | `Character.tsx`、`Collection.tsx`（`CareerPanel`、`RelationshipPanel`、`AlbumPanel`、`CardDetail`）、`LifePanel.tsx`（绑定 3×2 / 换装坐标，不改动） |
+| 品牌图标与站点图标（v0.3.0 重绘） | `icon.png` / `favicon.png` | `512×512` / `64×64` | `mobile/app.json`（Banana3 棉麻纸面压纹鼠尾草绿 `N.` + 陶土圆点） |
+| 角色原画、职业图鉴与试穿贴图 | `companions.jpg`（v0.3.0 重绘）/ `careers.jpg`（胶片调色）/ `wardrobe.jpg` | `1254×1254` | `Character.tsx`、`Collection.tsx`、`LifePanel.tsx`（保持 3×2 / 换装坐标与五官对齐） |
 
 **素材生成约束**：暖白/燕麦/鼠尾草绿/陶土低饱和胶片色调；无画面内文字、水印、霓虹紫粉或塑料 3D 光泽；场景、单品与静物图不出现人脸。
+
+### 5.1 Apple HIG 按钮与分段控制规范（v0.3.0）
+
+统一组件：[`mobile/src/components/AppleButton.tsx`](../mobile/src/components/AppleButton.tsx)（`GradientButton.tsx` 亦直接委托给 `AppleButton`）。
+
+- **`AppleButton` 6 种语义样式**：`filled`（鼠尾草实心主操作）、`tinted`（11% 鼠尾草浅底无边框次操作）、`gray`（6.5% 墨黑浅底中性操作）、`plain`（无底色文字动作 / 导航 `‹` 返回）、`destructive`（柔红浅底危险操作如挂断）、`premium`（`#1D1D1F` 深色高阶 CTA）。
+- **尺寸与形态**：默认全胶囊（`radius.pill`），输入框旁操作可用 `rounded`；`lg` 50px / `md` 42px / `sm` 34px；紧凑字距（`-0.1` 至 `-0.2`）；非 `plain` 按压缩放 `scale: 0.975`、`opacity: 0.82`，`plain` 按压 `opacity: 0.42`。
+- **`SegmentedControl`**：模拟 iOS `UISegmentedControl`，浅灰轨道（`segmentedTrack`）+ 白色轻投影选中滑块，用于登录语言、旅程语种（支持待复习角标）、旅程 4 栏、来信 3 栏、计划弹窗 2 栏及订阅计费周期。
 
 ---
 

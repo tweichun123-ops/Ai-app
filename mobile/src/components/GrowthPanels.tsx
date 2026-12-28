@@ -1,8 +1,9 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { SegmentedControl } from './AppleButton';
 import type { DateScene, Growth, StoryAction, SceneKey, Trip } from '../types/chat';
-import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
+import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Scenery } from './Scenery';
 
 const tabs = ['他的成长', '双人旅程', '外语进度', '专属约会'] as const;
@@ -21,13 +22,11 @@ export function GrowthHeader({ growth, section, change }: {
       {dates.map(d => <View key={d.key} style={[s.line, d.unlocked && s.open, !!d.card && s.saved]} />)}
     </View>
     <Text style={s.body}>{goal}</Text>
-    <View style={s.tabs}>
-      {tabs.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: section === t }}
-        onPress={() => change(t)}
-        style={({ pressed }) => [s.tab, section === t && s.current, pressed && pressFeedback]}>
-        <Text style={[s.label, section === t && s.selected]}>{t}</Text>
-      </Pressable>)}
-    </View>
+    <SegmentedControl<Section>
+      value={section}
+      onChange={change}
+      options={tabs.map(t => ({ value: t, label: t }))}
+    />
   </>;
 }
 

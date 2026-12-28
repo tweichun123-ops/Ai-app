@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { AppleButton } from './AppleButton';
 import { shareOrDownloadPoster } from '../services/poster';
 import { useAccount } from '../services/session';
 import { posterLinenImage } from '../theme/assets';
@@ -81,10 +82,13 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
       <View style={s.scrim}>
         {card && fullscreen ? (
           <View style={s.fullscreenWrap}>
-            <Pressable onPress={() => setFullscreen(false)}
-              style={({ pressed }) => [s.fullscreenBack, pressed && pressFeedback]}>
-              <Text style={s.fullscreenBackText}>返回</Text>
-            </Pressable>
+            <AppleButton
+              title="返回"
+              variant="gray"
+              size="sm"
+              onPress={() => setFullscreen(false)}
+              style={{ alignSelf: 'flex-end', backgroundColor: colors.surface }}
+            />
             <View style={s.fullPoster}>
               <Image source={posterLinenImage} resizeMode="cover" accessible={false} style={s.bgImg} />
               <View pointerEvents="none" style={s.paperVeil} />
@@ -145,24 +149,35 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
                 </Text>
                 {!!notice && <Text style={s.mint}>{notice}</Text>}
                 <View style={s.actions}>
-                  <Pressable onPress={() => setFullscreen(true)}
-                    style={({ pressed }) => [s.previewBtn, pressed && pressFeedback]}>
-                    <Text style={s.previewBtnText}>3:4 全屏海报</Text>
-                  </Pressable>
+                  <AppleButton
+                    title="3:4 全屏海报"
+                    variant="gray"
+                    size="md"
+                    onPress={() => setFullscreen(true)}
+                  />
                   {Platform.OS === 'web' && (
-                    <Pressable disabled={saving} onPress={doDownload}
-                      style={({ pressed }) => [s.posterBtn, pressed && !saving && s.posterBtnPressed, saving && s.dim]}>
-                      <Text style={s.posterBtnText}>{saving ? '导出中…' : '保存 / 分享海报 PNG'}</Text>
-                    </Pressable>
+                    <AppleButton
+                      title={saving ? '导出中…' : '保存 / 分享海报 PNG'}
+                      variant="filled"
+                      size="md"
+                      disabled={saving}
+                      onPress={doDownload}
+                      style={{ flex: 1, minWidth: 150 }}
+                    />
                   )}
-                  <Pressable onPress={doShare}
-                    style={({ pressed }) => [s.primary, pressed && pressFeedback]}>
-                    <Text style={s.primaryText}>复制 / 分享</Text>
-                  </Pressable>
-                  <Pressable onPress={closeModal}
-                    style={({ pressed }) => [s.secondary, pressed && pressFeedback]}>
-                    <Text style={s.secondaryText}>完成</Text>
-                  </Pressable>
+                  <AppleButton
+                    title="复制 / 分享"
+                    variant="tinted"
+                    size="md"
+                    onPress={doShare}
+                    style={{ flex: 1, minWidth: 108 }}
+                  />
+                  <AppleButton
+                    title="完成"
+                    variant="gray"
+                    size="md"
+                    onPress={closeModal}
+                  />
                 </View>
               </>
             )}

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppleButton } from '../components/AppleButton';
 import { Character } from '../components/Character';
 import { SceneBackdrop } from '../components/Scenery';
 import { useAccount } from '../services/session';
@@ -224,36 +225,27 @@ export function VoiceCallScreen({ route, navigation }: Props) {
           </Pressable>
         </View>}
         {phase === 'idle' && <>
-          <Pressable style={({ pressed }) => [s.primary, pressed && s.primaryPressed]} onPress={() => connect(true)}>
-            <Text style={s.primaryText}>接通并说话</Text>
-          </Pressable>
-          <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => connect(false)}>
-            <Text style={s.controlLink}>仅打字，听回复</Text>
-          </Pressable>
+          <AppleButton title="接通并说话" variant="filled" size="lg" fullWidth onPress={() => connect(true)} />
+          <AppleButton title="仅打字，听回复" variant="plain" size="md" onPress={() => connect(false)} />
         </>}
         {live && phase !== 'waiting' && <View style={s.bar}>
           {phase === 'paused' ? (
-            <Pressable style={({ pressed }) => [s.button, pressed && pressFeedback]} onPress={() => { setTyping(false); hear(); }}>
-              <Text style={s.control}>继续说话</Text>
-            </Pressable>
+            <AppleButton title="继续说话" variant="gray" size="md" style={{ flex: 1 }} onPress={() => { setTyping(false); hear(); }} />
           ) : (
-            <Pressable style={({ pressed }) => [s.button, pressed && pressFeedback]} onPress={() => pause()}>
-              <Text style={s.control}>{phase === 'speaking' ? '打断朗读' : '静音暂停'}</Text>
-            </Pressable>
+            <AppleButton title={phase === 'speaking' ? '打断朗读' : '静音暂停'} variant="gray" size="md" style={{ flex: 1 }} onPress={() => pause()} />
           )}
-          <Pressable style={({ pressed }) => [s.button, pressed && pressFeedback]} onPress={() => { pause(); setTyping(!typing); }}>
-            <Text style={s.control}>{typing ? '收起键盘' : '改用文字'}</Text>
-          </Pressable>
+          <AppleButton title={typing ? '收起键盘' : '改用文字'} variant="gray" size="md" style={{ flex: 1 }} onPress={() => { pause(); setTyping(!typing); }} />
           {!!turn && phase === 'paused' && (
-            <Pressable style={({ pressed }) => [s.button, pressed && pressFeedback]} onPress={() => speak(turn.assistantReply, false)}>
-              <Text style={s.control}>重听</Text>
-            </Pressable>
+            <AppleButton title="重听" variant="tinted" size="md" style={{ flex: 1 }} onPress={() => speak(turn.assistantReply, false)} />
           )}
         </View>}
-        <Pressable style={({ pressed }) => [live ? s.endPill : s.backWrap, pressed && pressFeedback]}
-          onPress={phase === 'leaving' ? () => navigation.goBack() : leave}>
-          <Text style={live ? s.end : s.backText}>{live ? '挂断' : '返回聊天'}</Text>
-        </Pressable>
+        <AppleButton
+          title={live ? '挂断' : '返回聊天'}
+          variant={live ? 'destructive' : 'plain'}
+          size={live ? 'lg' : 'md'}
+          fullWidth={live}
+          onPress={phase === 'leaving' ? () => navigation.goBack() : leave}
+        />
       </KeyboardAvoidingView>
     </View>
   );

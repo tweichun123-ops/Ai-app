@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppleButton, SegmentedControl } from './AppleButton';
 import { errorText, sendCode } from '../services/api';
 import { useAccount } from '../services/session';
 import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
@@ -207,14 +208,14 @@ export function GrowthModalContent({
 
   return (
     <View style={{ gap: 12 }}>
-      <View style={s.tabs}>
-        <Pressable onPress={() => setTab('tasks')} style={({ pressed }) => [s.tab, tab === 'tasks' && s.tabActive, pressed && pressFeedback]}>
-          <Text style={[s.tabText, tab === 'tasks' && s.tabTextActive]}>每日计划</Text>
-        </Pressable>
-        <Pressable onPress={() => setTab('invite')} style={({ pressed }) => [s.tab, tab === 'invite' && s.tabActive, pressed && pressFeedback]}>
-          <Text style={[s.tabText, tab === 'invite' && s.tabTextActive]}>邀请与账号</Text>
-        </Pressable>
-      </View>
+      <SegmentedControl<'tasks' | 'invite'>
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'tasks', label: '每日计划' },
+          { value: 'invite', label: '邀请与账号' },
+        ]}
+      />
 
       {!!notice && <View style={s.noticePill}><Text style={s.mint}>{notice}</Text></View>}
       {!!error && <Text style={s.error}>{error}</Text>}
@@ -234,17 +235,14 @@ export function GrowthModalContent({
                 </View>
               ))}
             </View>
-            <Pressable disabled={busy || !checkin || checkin.claimedToday || checkin.completed}
+            <AppleButton
+              variant="filled"
+              size="md"
+              fullWidth
+              disabled={busy || !checkin || checkin.claimedToday || checkin.completed}
               onPress={doCheckin}
-              style={({ pressed }) => [
-                s.btnPrimary,
-                (!checkin || checkin.claimedToday || checkin.completed) && s.dim,
-                pressed && !busy && !checkin?.claimedToday && !checkin?.completed && s.btnPrimaryPressed,
-              ]}>
-              <Text style={s.btnText}>
-                {checkin?.completed ? '已全部领完' : checkin?.claimedToday ? '今日已签到' : '今日签到'}
-              </Text>
-            </Pressable>
+              title={checkin?.completed ? '已全部领完' : checkin?.claimedToday ? '今日已签到' : '今日签到'}
+            />
           </View>
 
           <View style={s.box}>
@@ -266,34 +264,38 @@ export function GrowthModalContent({
                 </View>
               ))}
             </View>
-            <Pressable disabled={busy || !quests?.canClaimChest}
+            <AppleButton
+              variant="filled"
+              size="md"
+              fullWidth
+              disabled={busy || !quests?.canClaimChest}
               onPress={claimChest}
-              style={({ pressed }) => [
-                s.btnPrimary,
-                !quests?.canClaimChest && s.dim,
-                pressed && !busy && quests?.canClaimChest && s.btnPrimaryPressed,
-              ]}>
-              <Text style={s.btnText}>
-                {quests?.chestClaimed ? '今日奖励已领取' : `领取完成奖励 (+${quests?.chestReward ?? 30})`}
-              </Text>
-            </Pressable>
+              title={quests?.chestClaimed ? '今日奖励已领取' : `领取完成奖励 (+${quests?.chestReward ?? 30})`}
+            />
           </View>
 
           <View style={s.box}>
             <View style={s.row}>
               <Text style={[s.heading, { flex: 1 }]}>连胜保护卡 · {checkin?.streakFreezes ?? 0} 张</Text>
-              <Pressable disabled={busy} onPress={buyFreeze}
-                style={({ pressed }) => [s.btnSecondary, pressed && !busy && pressFeedback]}>
-                <Text style={s.btnSecText}>80 心动值兑换</Text>
-              </Pressable>
+              <AppleButton
+                variant="gray"
+                size="sm"
+                disabled={busy}
+                onPress={buyFreeze}
+                title="80 心动值兑换"
+              />
             </View>
             <Text style={s.tiny}>漏签 1 天时自动生效，为你保留连续记录。签到第 3 天也免费赠送 1 张。</Text>
           </View>
 
-          <Pressable disabled={busy} onPress={openWeeklyReport}
-            style={({ pressed }) => [s.weeklyBtn, pressed && !busy && pressFeedback]}>
-            <Text style={s.weeklyBtnText}>生成本周学习手记 (+10)</Text>
-          </Pressable>
+          <AppleButton
+            variant="tinted"
+            size="md"
+            fullWidth
+            disabled={busy}
+            onPress={openWeeklyReport}
+            title="生成本周学习手记 (+10)"
+          />
         </>
       ) : (
         <>
@@ -306,18 +308,27 @@ export function GrowthModalContent({
               <View style={s.row}>
                 <TextInput value={otp} onChangeText={setOtp} maxLength={6} keyboardType="number-pad"
                   placeholder="6 位验证码" placeholderTextColor={colors.inkMuted} style={[s.input, { flex: 1 }]} />
-                <Pressable disabled={busy || wait > 0} onPress={sendBindCode}
-                  style={({ pressed }) => [s.btnSecondary, pressed && !busy && wait === 0 && pressFeedback]}>
-                  <Text style={s.btnSecText}>{wait ? `${wait}s` : '获取验证码'}</Text>
-                </Pressable>
+                <AppleButton
+                  variant="tinted"
+                  size="sm"
+                  shape="rounded"
+                  disabled={busy || wait > 0}
+                  onPress={sendBindCode}
+                  title={wait ? `${wait}s` : '获取验证码'}
+                  style={{ minHeight: 42 }}
+                />
               </View>
               <Pressable onPress={() => setConsent(v => !v)} style={({ pressed }) => pressed && pressFeedback}>
                 <Text style={s.tiny}>{consent ? '已勾选  ' : '未勾选  '}同意演示使用协议与隐私说明</Text>
               </Pressable>
-              <Pressable disabled={busy} onPress={bind}
-                style={({ pressed }) => [s.btnPrimary, pressed && !busy && s.btnPrimaryPressed]}>
-                <Text style={s.btnText}>{busy ? '绑定中…' : '确认绑定手机号'}</Text>
-              </Pressable>
+              <AppleButton
+                variant="filled"
+                size="md"
+                fullWidth
+                disabled={busy}
+                onPress={bind}
+                title={busy ? '绑定中…' : '确认绑定手机号'}
+              />
             </View>
           )}
 
@@ -328,10 +339,14 @@ export function GrowthModalContent({
               每成功邀请 1 位好友，双方各得 {referral?.rewardPerInvite ?? 150} 心动值。
               已邀请 {referral?.invitedCount ?? 0} 人 · 累计获赠 {referral?.totalHeartsEarned ?? 0} 心动值
             </Text>
-            <Pressable disabled={!referral} onPress={shareInvite}
-              style={({ pressed }) => [s.btnPrimary, !referral && s.dim, pressed && referral && s.btnPrimaryPressed]}>
-              <Text style={s.btnText}>复制 / 分享邀请文案</Text>
-            </Pressable>
+            <AppleButton
+              variant="filled"
+              size="md"
+              fullWidth
+              disabled={!referral}
+              onPress={shareInvite}
+              title="复制 / 分享邀请文案"
+            />
           </View>
 
           {!referral?.referredBy && (
@@ -341,10 +356,15 @@ export function GrowthModalContent({
                 <TextInput value={friendCode} onChangeText={v => setFriendCode(v.toUpperCase())} maxLength={12}
                   autoCapitalize="characters" placeholder="输入例如 NX1A2B3C" placeholderTextColor={colors.inkMuted}
                   style={[s.input, { flex: 1 }]} />
-                <Pressable disabled={busy || !friendCode.trim()} onPress={redeem}
-                  style={({ pressed }) => [s.btnSecondary, (!friendCode.trim() || busy) && s.dim, pressed && Boolean(friendCode.trim()) && !busy && pressFeedback]}>
-                  <Text style={s.btnSecText}>领取 +150</Text>
-                </Pressable>
+                <AppleButton
+                  variant="tinted"
+                  size="sm"
+                  shape="rounded"
+                  disabled={busy || !friendCode.trim()}
+                  onPress={redeem}
+                  title="领取 +150"
+                  style={{ minHeight: 42 }}
+                />
               </View>
             </View>
           )}

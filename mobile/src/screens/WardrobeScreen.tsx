@@ -8,7 +8,7 @@ import { HeartPoints } from '../components/HeartPoints';
 import { errorText, Outfit } from '../services/api';
 import { useAccount } from '../services/session';
 import { outfitImages } from '../theme/assets';
-import { colors, fonts, pressFeedback, radius, rarityLabels, shadows, typography } from '../theme/theme';
+import { applePress, colors, fonts, plainPress, pressFeedback, radius, rarityLabels, shadows, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Wardrobe'>;
@@ -142,20 +142,20 @@ export function WardrobeScreen({ navigation }: Props) {
   return (
     <ScrollView style={s.root} contentContainerStyle={s.page}>
       <View style={s.bar}>
-        <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => navigation.goBack()}>
-          <Text style={s.link}>← 聊天</Text>
+        <Pressable hitSlop={6} style={({ pressed }) => pressed && plainPress} onPress={() => navigation.goBack()}>
+          <Text style={s.link}>‹ 聊天</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
         <HeartPoints value={hearts} />
         <Pressable onPress={() => navigation.navigate('Subscription')}
-          style={({ pressed }) => [s.vipPill, isVip && s.vipPillActive, pressed && pressFeedback]}>
+          style={({ pressed }) => [s.vipPill, isVip && s.vipPillActive, pressed && applePress]}>
           <Text style={[s.vipText, isVip && s.vipTextActive]}>{isVip ? '已享会员' : '会员权益'}</Text>
         </Pressable>
       </View>
 
       <View style={s.titleRow}>
         <Text style={s.title}>{profile!.nickname}，今天穿哪套？</Text>
-        <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback}
+        <Pressable disabled={busy} hitSlop={6} style={({ pressed }) => pressed && !busy && plainPress}
           onPress={() => navigation.navigate('EditCompanion')}>
           <Text style={s.smallLink}>调整搭档</Text>
         </Pressable>
@@ -165,7 +165,7 @@ export function WardrobeScreen({ navigation }: Props) {
       <View style={s.tabs}>
         {categoryTabs.map(t => (
           <Pressable key={t.key} onPress={() => setTab(t.key)}
-            style={({ pressed }) => [s.tab, tab === t.key && s.tabActive, pressed && pressFeedback]}>
+            style={({ pressed }) => [s.tab, tab === t.key && s.tabActive, pressed && applePress]}>
             <Text style={[s.tabText, tab === t.key && s.tabTextActive]}>{t.label}</Text>
           </Pressable>
         ))}
@@ -197,9 +197,9 @@ const s = StyleSheet.create({
   page: { width: '100%', maxWidth: 780, alignSelf: 'center', paddingVertical: 40, paddingHorizontal: 18, gap: 12 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 4 },
-  vipPill: { backgroundColor: colors.surfaceMuted, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill },
-  vipPillActive: { backgroundColor: colors.surfaceAccent },
-  vipText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '600' },
+  vipPill: { backgroundColor: colors.fillGray, paddingHorizontal: 13, paddingVertical: 6, borderRadius: radius.pill },
+  vipPillActive: { backgroundColor: colors.fillTinted },
+  vipText: { color: colors.ink, fontSize: 12, fontWeight: '600', letterSpacing: -0.1 },
   vipTextActive: { color: colors.primaryText },
   title: { ...typography.display, flex: 1 },
   note: { ...typography.bodyMuted, fontSize: 13.5 },
@@ -208,9 +208,9 @@ const s = StyleSheet.create({
   smallLink: { color: colors.inkMuted, fontSize: 13 },
   smallAction: { color: colors.primaryText, fontSize: 13, fontWeight: '500' },
   tabs: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  tab: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
+  tab: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.fillGray },
   tabActive: { backgroundColor: colors.primary },
-  tabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500' },
+  tabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '600', letterSpacing: -0.1 },
   tabTextActive: { color: colors.inkInverse, fontWeight: '600' },
   split: { flexDirection: 'row', gap: 16, marginVertical: 8 },
   stacked: { gap: 16, marginVertical: 6 },

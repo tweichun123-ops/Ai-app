@@ -15,7 +15,7 @@ import { GradientButton } from '../components/GradientButton';
 import { Character } from '../components/Character';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
-import { colors, fonts, pressFeedback, radius, typography } from '../theme/theme';
+import { applePress, colors, fonts, plainPress, pressFeedback, radius, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { AvatarTemplate, CustomizationProfile, defaultProfile, LanguageOption, VoiceType } from '../types/customization';
 
@@ -241,7 +241,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
 
 function ChoicePill({ label, active, swatch, onPress }: { label: string; active: boolean; swatch?: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.pill, active && styles.pillActive, pressed && pressFeedback]}>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.pill, active && styles.pillActive, pressed && applePress]}>
       {!!swatch && <View style={[styles.swatchDot, { backgroundColor: swatch }]} />}
       <Text style={[styles.pillText, active && styles.pillTextActive]}>{label}</Text>
     </Pressable>
@@ -253,11 +253,11 @@ function MetricRow({ label, value, onMinus, onPlus }: { label: string; value: nu
     <View style={styles.metricRow}>
       <Text style={styles.metricLabel}>{label}</Text>
       <View style={styles.metricControls}>
-        <Pressable onPress={onMinus} style={({ pressed }) => [styles.metricBtn, pressed && pressFeedback]}>
-          <Text style={styles.metricBtnText}>-</Text>
+        <Pressable onPress={onMinus} style={({ pressed }) => [styles.metricBtn, pressed && applePress]}>
+          <Text style={styles.metricBtnText}>−</Text>
         </Pressable>
         <Text style={styles.metricValue}>{value}</Text>
-        <Pressable onPress={onPlus} style={({ pressed }) => [styles.metricBtn, pressed && pressFeedback]}>
+        <Pressable onPress={onPlus} style={({ pressed }) => [styles.metricBtn, pressed && applePress]}>
           <Text style={styles.metricBtnText}>+</Text>
         </Pressable>
       </View>
@@ -307,17 +307,17 @@ const styles = StyleSheet.create({
   hint: { ...typography.caption, marginBottom: 6 },
   desc: { ...typography.bodyMuted, fontSize: 14, lineHeight: 21 },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, paddingHorizontal: 13, paddingVertical: 8 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: radius.pill, backgroundColor: colors.fillGray, paddingHorizontal: 14, paddingVertical: 8 },
   swatchDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(31, 28, 26, 0.14)' },
-  pillActive: { backgroundColor: colors.primarySoft },
-  pillText: { color: colors.inkSecondary, fontSize: 13 },
-  pillTextActive: { color: colors.primaryText, fontWeight: '600' },
+  pillActive: { backgroundColor: colors.primary },
+  pillText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500', letterSpacing: -0.1 },
+  pillTextActive: { color: colors.inkInverse, fontWeight: '600' },
   input: { height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderStrong, color: colors.ink, paddingHorizontal: 12 },
   metricRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
   metricLabel: { color: colors.ink, fontSize: 14 },
   metricControls: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  metricBtn: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted },
-  metricBtnText: { color: colors.ink, fontWeight: '600' },
+  metricBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fillGray },
+  metricBtnText: { color: colors.ink, fontSize: 17, fontWeight: '500' },
   metricValue: { color: colors.primaryText, fontWeight: '600', minWidth: 30, textAlign: 'center', fontVariant: ['tabular-nums'] },
   previewTitle: { color: colors.ink, fontWeight: '600', marginBottom: 8 },
   previewImage: { width: '100%', aspectRatio: 240 / 312, overflow: 'hidden', borderRadius: radius.md, marginBottom: 10, backgroundColor: colors.portraitBg },

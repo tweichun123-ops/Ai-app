@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { AppleButton } from './AppleButton';
 import type { Growth, Keepsake, StoryAction } from '../types/chat';
 import { posterLinenImage } from '../theme/assets';
-import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
+import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Scenery } from './Scenery';
 
 export type Pane = '他的今天' | '事业' | '关系' | '卡册';
@@ -185,20 +186,22 @@ export function RelationshipPanel({ growth, act, busy, open, speak, playing }: P
             <>
               <Text style={s.quote}>“我想把那些绕远的路，变成每天和你一起回家的路。你愿意和我在一起吗？”</Text>
               <Text style={s.small}>接受后确认恋爱关系。也可以以后再决定，成长和卡片都会保留。</Text>
-              <Pressable
+              <AppleButton
+                title="接受他的告白"
+                variant="filled"
+                size="lg"
+                fullWidth
                 disabled={busy}
                 onPress={() => act({ action: 'accept' })}
-                style={({ pressed }) => [s.cta, pressed && !busy && s.ctaPressed]}
-              >
-                <Text style={s.ctaText}>接受他的告白</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setLater(true)}
+              />
+              <AppleButton
+                title="以后再说"
+                variant="plain"
+                size="sm"
                 disabled={busy}
-                style={({ pressed }) => [s.center, { paddingVertical: 4 }, pressed && pressFeedback]}
-              >
-                <Text style={s.secondaryAction}>以后再说</Text>
-              </Pressable>
+                onPress={() => setLater(true)}
+                style={{ alignSelf: 'center' }}
+              />
             </>
           )}
         </View>
@@ -462,9 +465,9 @@ const s = StyleSheet.create({
   stepDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: colors.borderStrong, backgroundColor: 'transparent' },
   stepDotActive: { borderColor: colors.accent, backgroundColor: colors.accent },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: { borderRadius: radius.pill, paddingHorizontal: 13, paddingVertical: 7, backgroundColor: colors.surfaceMuted },
+  chip: { borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.fillGray },
   chipActive: { backgroundColor: colors.primary },
-  chipText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500' },
+  chipText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '600', letterSpacing: -0.1 },
   chipTextActive: { color: colors.inkInverse, fontWeight: '600' },
   paper: { fontFamily: fonts.serif, paddingHorizontal: 14, fontSize: 13.5, lineHeight: 22, color: colors.ink, textAlign: 'center' },
   tile: {

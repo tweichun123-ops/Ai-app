@@ -5,7 +5,7 @@ import { GradientButton } from '../components/GradientButton';
 import { Character } from '../components/Character';
 import { HeartPoints } from '../components/HeartPoints';
 import { outfitImages } from '../theme/assets';
-import { colors, pressFeedback, radius, rarityLabels, shadows, typography } from '../theme/theme';
+import { colors, plainPress, radius, rarityLabels, shadows, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { errorText } from '../services/api';
 import { useAccount } from '../services/session';
@@ -53,8 +53,8 @@ export function OutfitDetailScreen({ navigation, route }: Props) {
   return (
     <ScrollView style={s.root} contentContainerStyle={s.page}>
       <View style={s.topRow}>
-        <Pressable hitSlop={8} style={({ pressed }) => pressed && pressFeedback} onPress={() => navigation.goBack()}>
-          <Text style={s.back}>← 衣橱</Text>
+        <Pressable hitSlop={8} style={({ pressed }) => pressed && plainPress} onPress={() => navigation.goBack()}>
+          <Text style={s.back}>‹ 衣橱</Text>
         </Pressable>
         <HeartPoints value={hearts} />
       </View>

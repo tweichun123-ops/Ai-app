@@ -2,13 +2,14 @@ import React, { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { SegmentedControl } from '../components/AppleButton';
 import { Card } from '../components/Card';
 import { GradientButton } from '../components/GradientButton';
 import { HeartPoints } from '../components/HeartPoints';
 import { errorText } from '../services/api';
 import { useAccount } from '../services/session';
 import { vipBannerImage } from '../theme/assets';
-import { colors, fonts, pressFeedback, radius, typography } from '../theme/theme';
+import { colors, fonts, plainPress, pressFeedback, radius, typography } from '../theme/theme';
 import { VipPlan, VipPlansPayload } from '../types/chat';
 import { RootStackParamList } from '../types/navigation';
 
@@ -78,8 +79,8 @@ export function SubscriptionScreen({ navigation }: Props) {
   return (
     <ScrollView style={s.root} contentContainerStyle={s.page}>
       <View style={s.bar}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={8} style={({ pressed }) => pressed && pressFeedback}>
-          <Text style={s.link}>← 返回</Text>
+        <Pressable onPress={() => navigation.goBack()} hitSlop={8} style={({ pressed }) => pressed && plainPress}>
+          <Text style={s.link}>‹ 返回</Text>
         </Pressable>
         <HeartPoints value={payload?.hearts ?? 0} />
       </View>
@@ -134,16 +135,18 @@ export function SubscriptionScreen({ navigation }: Props) {
                 <Text style={s.anchor}>年付立省 ¥49 · 含价值 ¥969 全衣橱限定穿搭</Text>
               )}
               {showYearly && (
-                <View style={s.cycleRow}>
-                  <Pressable onPress={() => { setSelectedPlan('deep_guard'); setCycle('monthly'); }}
-                    style={({ pressed }) => [s.cyclePill, active && cycle === 'monthly' && s.cycleActive, pressed && pressFeedback]}>
-                    <Text style={[s.cycleText, active && cycle === 'monthly' && s.cycleTextActive]}>按月 ¥129</Text>
-                  </Pressable>
-                  <Pressable onPress={() => { setSelectedPlan('deep_guard'); setCycle('yearly'); }}
-                    style={({ pressed }) => [s.cyclePill, active && cycle === 'yearly' && s.cycleActive, pressed && pressFeedback]}>
-                    <Text style={[s.cycleText, active && cycle === 'yearly' && s.cycleTextActive]}>按年 ¥1499</Text>
-                  </Pressable>
-                </View>
+                <SegmentedControl<'monthly' | 'yearly'>
+                  style={s.cycleRow}
+                  value={cycle === 'yearly' ? 'yearly' : 'monthly'}
+                  onChange={next => {
+                    setSelectedPlan('deep_guard');
+                    setCycle(next);
+                  }}
+                  options={[
+                    { value: 'monthly', label: '按月 ¥129' },
+                    { value: 'yearly', label: '按年 ¥1499' },
+                  ]}
+                />
               )}
               <View style={s.features}>
                 {plan.features.map(item => (
