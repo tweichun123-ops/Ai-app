@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppleButton, SegmentedControl } from '../components/AppleButton';
 import { GradientButton } from '../components/GradientButton';
 import { Character } from '../components/Character';
 import { read } from '../services/voice';
-import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
+import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { AvatarTemplate, defaultProfile, LanguageOption } from '../types/customization';
 import { ApiError, errorText, guestLogin, login, sendCode, trackPublic } from '../services/api';
 import { getOrCreateAnonymousId, readLandingAttribution } from '../services/persist';
@@ -197,10 +198,13 @@ export function LoginScreen() {
               <Text style={s.heroName}>{currentHero.label}</Text>
               <Text style={s.quoteLine}>{currentTeaser.line}</Text>
               <Text style={s.quoteZh}>{currentTeaser.zh}</Text>
-              <Pressable onPress={playTeaser}
-                style={({ pressed }) => [s.voiceBtn, pressed && pressFeedback]}>
-                <Text style={s.voiceBtnText}>{playing ? '停止试听' : '试听开场语音'}</Text>
-              </Pressable>
+              <AppleButton
+                title={playing ? '停止试听' : '试听开场语音'}
+                variant="tinted"
+                size="sm"
+                onPress={playTeaser}
+                style={{ alignSelf: 'flex-start', marginTop: 4 }}
+              />
             </View>
           </View>
 
@@ -219,36 +223,31 @@ export function LoginScreen() {
                     },
                   ]);
                 }}
-                style={({ pressed }) => [s.heroPill, selectedTemplate === h.key && s.heroPillActive, pressed && pressFeedback]}
+                style={({ pressed }) => [s.heroPill, selectedTemplate === h.key && s.heroPillActive, pressed && applePress]}
               >
                 <Text style={[s.heroPillText, selectedTemplate === h.key && s.heroPillTextActive]}>{h.label}</Text>
               </Pressable>
             ))}
           </ScrollView>
 
-          <View style={s.langRow}>
-            {(['en-US', 'ja-JP', 'ko-KR'] as LanguageOption[]).map(lang => (
-              <Pressable
-                key={lang}
-                onPress={() => {
-                  stopVoice.current();
-                  setPlaying(false);
-                  setSelectedLang(lang);
-                  void trackPublic(anonymousId, [
-                    {
-                      name: 'language_preview_selected',
-                      props: { lang, template: selectedTemplate, channel: currentChannel() },
-                    },
-                  ]);
-                }}
-                style={({ pressed }) => [s.langPill, selectedLang === lang && s.langPillActive, pressed && pressFeedback]}
-              >
-                <Text style={[s.langPillText, selectedLang === lang && s.langPillTextActive]}>
-                  {teasers[lang].label}模式
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <SegmentedControl<LanguageOption>
+            value={selectedLang}
+            onChange={lang => {
+              stopVoice.current();
+              setPlaying(false);
+              setSelectedLang(lang);
+              void trackPublic(anonymousId, [
+                {
+                  name: 'language_preview_selected',
+                  props: { lang, template: selectedTemplate, channel: currentChannel() },
+                },
+              ]);
+            }}
+            options={(['en-US', 'ja-JP', 'ko-KR'] as LanguageOption[]).map(lang => ({
+              value: lang,
+              label: `${teasers[lang].label}模式`,
+            }))}
+          />
 
           <GradientButton
             title={busy ? '请稍候…' : `开始体验 · ${currentHero.label}（${currentTeaser.label}）`}
@@ -259,12 +258,12 @@ export function LoginScreen() {
 
           <View style={s.utilityRow}>
             <Pressable onPress={() => setShowInvite(v => !v)} hitSlop={6}
-              style={({ pressed }) => pressed && pressFeedback}>
+              style={({ pressed }) => pressed && plainPress}>
               <Text style={s.utilityLink}>{showInvite ? '收起邀请码' : '填写邀请码'}</Text>
             </Pressable>
             <Text style={s.utilityDot}>·</Text>
             <Pressable onPress={() => setShowPhoneLogin(v => !v)} hitSlop={6}
-              style={({ pressed }) => pressed && pressFeedback}>
+              style={({ pressed }) => pressed && plainPress}>
               <Text style={s.utilityLink}>{showPhoneLogin ? '收起手机号登录' : '手机号登录'}</Text>
             </Pressable>
           </View>
@@ -306,10 +305,15 @@ export function LoginScreen() {
                   placeholderTextColor={colors.inkMuted}
                   style={[s.input, { flex: 1 }]}
                 />
-                <Pressable disabled={busy || wait > 0} onPress={() => submit(true)}
-                  style={({ pressed }) => [s.send, pressed && !busy && wait === 0 && pressFeedback]}>
-                  <Text style={s.sendText}>{wait ? `${wait}s 后重试` : '获取验证码'}</Text>
-                </Pressable>
+                <AppleButton
+                  disabled={busy || wait > 0}
+                  onPress={() => submit(true)}
+                  variant="tinted"
+                  size="md"
+                  shape="rounded"
+                  title={wait ? `${wait}s 后重试` : '获取验证码'}
+                  style={{ minHeight: 46 }}
+                />
               </View>
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }}
                 onPress={() => setConsent(!consent)}
@@ -351,9 +355,9 @@ const s = StyleSheet.create({
   voiceBtn: { alignSelf: 'flex-start', marginTop: 4, backgroundColor: colors.surfaceAccent, borderRadius: radius.pill, paddingHorizontal: 13, paddingVertical: 6 },
   voiceBtnText: { color: colors.primaryText, fontSize: 12, fontWeight: '600' },
   pillScroll: { gap: 8, paddingVertical: 2 },
-  heroPill: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
+  heroPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.fillGray },
   heroPillActive: { backgroundColor: colors.primary },
-  heroPillText: { color: colors.inkSecondary, fontSize: 12.5, fontWeight: '500' },
+  heroPillText: { color: colors.inkSecondary, fontSize: 12.5, fontWeight: '600', letterSpacing: -0.1 },
   heroPillTextActive: { color: colors.inkInverse, fontWeight: '600' },
   langRow: { flexDirection: 'row', gap: 8 },
   langPill: { flex: 1, paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, alignItems: 'center' },

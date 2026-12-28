@@ -62,9 +62,9 @@ export function Timeline({ events, remove, disabled }: {
 
 const s = StyleSheet.create({
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 18 },
-  tab: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
+  tab: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.fillGray },
   chosen: { backgroundColor: colors.primary },
-  tabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500' },
+  tabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '600', letterSpacing: -0.1 },
   tabTextChosen: { color: colors.inkInverse, fontWeight: '600' },
   line: { borderLeftWidth: 1, borderColor: colors.border, paddingLeft: 15, marginLeft: 6, paddingBottom: 14 },
   dot: { backgroundColor: colors.accent, position: 'absolute', left: -4.5, top: 5, width: 8, height: 8, borderRadius: 4 },

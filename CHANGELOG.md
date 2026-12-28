@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0] - 2026-12-28
+
+### Added
+- **Apple HIG Button & Segmented Control System**: Added canonical [`AppleButton.tsx`](mobile/src/components/AppleButton.tsx) (`filled`, `tinted`, `gray`, `plain`, `destructive`, `premium` variants; capsule/rounded shapes; `lg`/`md`/`sm` sizing; `scale: 0.975` tactile press feedback) and Apple-style `SegmentedControl` with elevated white thumb. Added semantic fill tokens (`fillTinted`, `fillGray`, `fillDestructive`, `segmentedTrack`, `appleDark`, `applePress`, `plainPress`, `shadows.segment`) to `mobile/src/theme/theme.ts`.
+
+### Changed
+- **Banana3 35mm Editorial Asset Redraw (11/12 generated + 1 color-graded)**:
+  - Redrew all 6 companion portraits in `mobile/assets/companions.jpg` via geometry-preserving img2img into natural Contax T2 / Kinfolk / Monocle 35mm film editorial photography (removed plastic sheen, neon bokeh, and the musician's purple night sky/moon) while verifying sub-pixel rig alignment in `Character.tsx`.
+  - Redrew all 4 wardrobe photos (`outfit_suit.jpg`, `outfit_sweater.jpg`, `outfit_shirt.jpg`, `outfit_denim.jpg`) into boutique lookbook still lifes against warm limewash plaster, travertine stone, and oak furniture.
+  - Replaced code-composed app icons (`icon.png`, `favicon.png`) with a bespoke Banana3 tactile letterpress sage `N.` + terracotta dot icon on cotton-linen paper.
+  - Applied an editorial film color-grading pass to `mobile/assets/careers.jpg` (softening magenta/purple stage highlights and lifting shadows for palette harmony while preserving exact 3×2 seam alignment; queued for full Banana3 sheet redraw once quota resets).
+  - Updated `Character.tsx` eyelid skin tones and removed purple tints from wardrobe backdrop shades; refined navy suit collar opening.
+- **Full-App Apple Button Rollout**: Delegated `GradientButton.tsx` to `AppleButton` (`capsule`, `lg`), rolled out `SegmentedControl` across `LoginScreen` (language), `JourneyScreen` (language with due badges), `GrowthPanels` (4 sections), `LifePanel` (3 letter tabs), `GrowthModal` (2 tabs), and `SubscriptionScreen` (billing cycle), and adopted Apple capsule/tinted/gray/plain/destructive buttons across `ChatScreen` (incl. iMessage-style capsule composer), `VoiceCallScreen`, `ShareCardModal`, `Collection`, `WardrobeScreen`, `CustomizationWizardScreen` (36×36 circular steppers), `Timeline`, and `Reminders`.
+- Bumped mobile app version in `mobile/package.json`, `mobile/package-lock.json`, and `mobile/app.json` from `0.2.0` to `0.3.0`.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

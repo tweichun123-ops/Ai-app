@@ -32,6 +32,15 @@ export const colors = {
   accentText: '#7D453B',
   danger: '#B64A4A',
   dangerSoft: '#F8ECEC',
+  fillTinted: 'rgba(47, 82, 70, 0.11)',
+  fillTintedPressed: 'rgba(47, 82, 70, 0.19)',
+  fillGray: 'rgba(31, 28, 26, 0.065)',
+  fillGrayPressed: 'rgba(31, 28, 26, 0.125)',
+  fillDestructive: 'rgba(182, 74, 74, 0.11)',
+  fillDestructivePressed: 'rgba(182, 74, 74, 0.19)',
+  segmentedTrack: 'rgba(31, 28, 26, 0.065)',
+  appleDark: '#1D1D1F',
+  appleDarkPressed: '#2C2C2E',
   border: '#EAE4DC',
   borderStrong: '#D6CEC2',
   portraitBg: '#EAE3DA',
@@ -164,6 +173,8 @@ export const typography: Record<
 };
 
 export const pressFeedback = { opacity: 0.78 };
+export const applePress = { opacity: 0.82, transform: [{ scale: 0.975 }] };
+export const plainPress = { opacity: 0.42 };
 
 export const spacing = {
   xs: 4,
@@ -196,6 +207,13 @@ export const shadows = {
     shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 2,
+  },
+  segment: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2.5,
+    elevation: 1,
   },
 };
 

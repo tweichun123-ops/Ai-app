@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SegmentedControl } from './AppleButton';
 import type { Growth, Life, StoryAction } from '../types/chat';
 import { posterLinenImage } from '../theme/assets';
-import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
+import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Art } from './Collection';
 
 function useHour() {
@@ -31,7 +32,7 @@ export function TodayLink({ life, open }: { life: Life; open: () => void }) {
     <Pressable
       accessibilityRole="button"
       onPress={open}
-      style={({ pressed }) => [s.todayCard, s.row, pressed && pressFeedback]}
+      style={({ pressed }) => [s.todayCard, s.row, pressed && applePress]}
     >
       <View style={s.flex}>
         <Text style={s.eyebrow}>他的今天 ›</Text>
@@ -107,23 +108,15 @@ export function LifePanel({ growth, act, busy, playing, speak, quiet }: Props) {
         ))}
       </View>
 
-      <View style={s.tabTray}>
-        {tabs.map(name => (
-          <Pressable
-            key={name}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: name === tab }}
-            style={({ pressed }) => [s.tab, name === tab && s.selectedTab, pressed && pressFeedback]}
-            onPress={() => {
-              quiet();
-              setTab(name);
-              setNumber(0);
-            }}
-          >
-            <Text style={[s.tabText, tab === name && s.selectedTabText]}>{name}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <SegmentedControl<typeof tabs[number]>
+        value={tab}
+        onChange={name => {
+          quiet();
+          setTab(name);
+          setNumber(0);
+        }}
+        options={tabs.map(name => ({ value: name, label: name }))}
+      />
 
       {tab === '隐藏事件' && (
         <>
@@ -271,9 +264,9 @@ const s = StyleSheet.create({
   timeText: { color: colors.inkMuted, fontSize: 12.5, lineHeight: 18, fontVariant: ['tabular-nums'], width: 42 },
   taskText: { color: colors.inkSecondary, fontSize: 13, lineHeight: 18, flex: 1 },
   activeSlot: { color: colors.primaryText, fontWeight: '600' },
-  statusPill: { backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: colors.border },
-  statusPillActive: { backgroundColor: colors.primarySoft, borderColor: colors.primarySoft },
-  statusText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '500' },
+  statusPill: { backgroundColor: colors.fillGray, borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 5 },
+  statusPillActive: { backgroundColor: colors.fillTinted },
+  statusText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '600', letterSpacing: -0.1 },
   statusTextActive: { color: colors.primaryText, fontWeight: '600' },
   track: { flexDirection: 'row', gap: 3 },
   mark: { flex: 1, height: 3.5, borderRadius: 2, backgroundColor: colors.border },

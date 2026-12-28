@@ -12,8 +12,9 @@ import { articulation, Mouth } from '../services/articulation';
 import { useAccount } from '../services/session';
 import { DateList, GrowthHeader, HisStory, Section, Story, StudyPanel } from '../components/GrowthPanels';
 import { ShareCardModal } from '../components/ShareCardModal';
+import { AppleButton, SegmentedControl } from '../components/AppleButton';
 import { journeyCovers } from '../theme/assets';
-import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
+import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Growth, ShareCard, StoryAction, SceneKey, Trip } from '../types/chat';
 import { LanguageOption } from '../types/customization';
 import { RootStackParamList } from '../types/navigation';
@@ -237,14 +238,14 @@ export function JourneyScreen({ navigation, route }: Props) {
   const showLangSwitcher = !pane && !trip && !date && (section === '双人旅程' || section === '外语进度');
 
   const controls = { act, busy, speak: (text: string) => speak(text, 'en-US'), playing: audio === 'speaker', open: (id: string) => show(pane, id) };
-  const backLabel = card ? '← ' + pane : pane ? '← 他的成长' : date ? '← 专属约会' :
-    trip ? (section === '外语进度' ? '← 外语进度' : '← 全部旅程') : '← 聊天';
+  const backLabel = card ? '‹ ' + pane : pane ? '‹ 他的成长' : date ? '‹ 专属约会' :
+    trip ? (section === '外语进度' ? '‹ 外语进度' : '‹ 全部旅程') : '‹ 聊天';
   return (
     <View style={s.root}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[s.frame, { paddingTop: Math.max(18, insets.top), paddingBottom: insets.bottom + 12 }]}>
         <View style={s.row}>
-          <Pressable hitSlop={8} disabled={busy && !!growth} style={({ pressed }) => pressed && pressFeedback} onPress={back}>
+          <Pressable hitSlop={8} disabled={busy && !!growth} style={({ pressed }) => pressed && plainPress} onPress={back}>
             <Text style={s.link}>{backLabel}</Text>
           </Pressable>
           <Text style={s.mini}>{pane ? (card ? '剧情卡' : pane) : total ? '已通过 ' + done + ' / ' + total + ' 句' : '双人旅程'}</Text>
@@ -265,27 +266,24 @@ export function JourneyScreen({ navigation, route }: Props) {
                 <Character profile={profile!} outfit={outfit} mouth={mouth} mood="happy" />
               </View>
             </Story>
-            {!!date.card && <Pressable style={({ pressed }) => [s.next, pressed && s.nextPressed]} onPress={() => move(-1)}>
-              <Text style={s.nextText}>查看约会地图</Text>
-            </Pressable>}
+            {!!date.card && (
+              <AppleButton title="查看约会地图" variant="filled" size="md" fullWidth onPress={() => move(-1)} />
+            )}
           </> : !trip ? <>
             {growth && <GrowthHeader growth={growth} section={section} change={change} />}
             {showLangSwitcher && (
-              <View style={s.langTabs}>
-                {(['en-US', 'ja-JP', 'ko-KR'] as LanguageOption[]).map(lang => {
+              <SegmentedControl<LanguageOption>
+                value={studyLang}
+                onChange={switchLanguage}
+                options={(['en-US', 'ja-JP', 'ko-KR'] as LanguageOption[]).map(lang => {
                   const stat = growth?.languagesSummary?.[lang];
-                  const active = studyLang === lang;
-                  return (
-                    <Pressable key={lang} onPress={() => switchLanguage(lang)}
-                      style={({ pressed }) => [s.langTab, active && s.langTabActive, pressed && pressFeedback]}>
-                      <Text style={[s.langTabText, active && s.langTabTextActive]}>
-                        {langLabels[lang]}{stat ? ` ${stat.practiced}/${stat.total}` : ''}
-                      </Text>
-                      {!!stat?.due && <Text style={[s.dueDot, active && s.dueDotActive]}>待复习 {stat.due}</Text>}
-                    </Pressable>
-                  );
+                  return {
+                    value: lang,
+                    label: `${langLabels[lang]}${stat ? ` ${stat.practiced}/${stat.total}` : ''}`,
+                    badge: stat?.due ? `待复习 ${stat.due}` : undefined,
+                  };
                 })}
-              </View>
+              />
             )}
             {growth && section === '他的成长' && <TodayLink life={growth.life} open={() => show('他的今天')} />}
             {growth && section === '他的成长' && <Shortcuts growth={growth} show={show} />}
@@ -356,17 +354,19 @@ export function JourneyScreen({ navigation, route }: Props) {
                 <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => setHint(!hint)}>
                   <Text style={s.link}>{hint ? '收起提示' : '给我提示'}</Text>
                 </Pressable>
-                <Pressable disabled={busy || !answer.trim() || audio === 'mic'}
-                  style={({ pressed }) => [s.next, (!answer.trim() || busy) && s.dim, pressed && !busy && !!answer.trim() && s.nextPressed]}
-                  onPress={submit}>
-                  <Text style={s.nextText}>{busy ? '…' : '回应'}</Text>
-                </Pressable>
+                <AppleButton
+                  disabled={busy || !answer.trim() || audio === 'mic'}
+                  variant="filled"
+                  size="sm"
+                  title={busy ? '…' : '回应'}
+                  onPress={submit}
+                />
               </View>
               {!!feedback && <Text accessibilityLiveRegion="polite" style={s.accentFeedback}>{feedback}</Text>}
               {hint && <View style={s.prompt}>
                 <Text style={s.note}>{line.tip}</Text>
                 <Text style={s.english}>{line.sample}</Text>
-                <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => speak(line.sample)}>
+                <Pressable style={({ pressed }) => pressed && plainPress} onPress={() => speak(line.sample)}>
                   <Text style={s.link}>听例句</Text>
                 </Pressable>
               </View>}
@@ -376,17 +376,15 @@ export function JourneyScreen({ navigation, route }: Props) {
               <Text style={s.english}>{trip.card[1]}</Text>
               <Text style={s.note}>{trip.card[2]}</Text>
               <View style={s.row}>
-                <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => speak(trip.card![1])}>
+                <Pressable style={({ pressed }) => pressed && plainPress} onPress={() => speak(trip.card![1])}>
                   <Text style={s.link}>{audio === 'speaker' ? '停止朗读' : '听搭档读卡片'}</Text>
                 </Pressable>
-                <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => void openShare('trip', trip.key)}>
+                <Pressable style={({ pressed }) => pressed && plainPress} onPress={() => void openShare('trip', trip.key)}>
                   <Text style={s.success}>分享纪念卡 (+10)</Text>
                 </Pressable>
               </View>
               <Text style={s.success}>已存入共同回忆 · {trip.skill}</Text>
-              <Pressable style={({ pressed }) => [s.next, pressed && s.nextPressed]} onPress={() => change('专属约会')}>
-                <Text style={s.nextText}>去看专属约会</Text>
-              </Pressable>
+              <AppleButton title="去看专属约会" variant="filled" size="md" fullWidth onPress={() => change('专属约会')} />
               <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => move(-1)}>
                 <Text style={s.link}>挑选下一段旅程</Text>
               </Pressable>

@@ -18,7 +18,7 @@ import { SceneBackdrop } from '../components/Scenery';
 import { Timeline } from '../components/Timeline';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
-import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
+import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { ChatAction, ChatMessage, Conversation, Memory, Mood, moods, ShareCard } from '../types/chat';
 import { RootStackParamList } from '../types/navigation';
 
@@ -41,8 +41,8 @@ const topics = [
 
 function Link({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} hitSlop={4}
-      style={({ pressed }) => pressed && !disabled && pressFeedback}>
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} hitSlop={6}
+      style={({ pressed }) => pressed && !disabled && plainPress}>
       <Text style={[s.link, disabled && s.dim]}>{label}</Text>
     </Pressable>
   );
@@ -257,23 +257,23 @@ export function ChatScreen({ navigation }: Props) {
           <Link label="衣橱" disabled={busy} onPress={() => navigation.navigate('Wardrobe')} />
           <Link label="记忆" disabled={busy || !data} onPress={() => open('memory')} />
           <Pressable onPress={() => navigation.navigate('Subscription')}
-            style={({ pressed }) => [s.vipChip, shownVip && s.vipChipActive, pressed && pressFeedback]}>
+            style={({ pressed }) => [s.vipChip, shownVip && s.vipChipActive, pressed && applePress]}>
             <Text style={[s.vipChipText, shownVip && s.vipChipTextActive]}>{shownVip ? '已享会员' : '会员'}</Text>
           </Pressable>
         </View>
 
         <View style={s.statusStrip}>
-          <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => navigation.navigate('Wardrobe')}>
+          <Pressable style={({ pressed }) => pressed && plainPress} onPress={() => navigation.navigate('Wardrobe')}>
             <HeartPoints value={shownHearts} />
           </Pressable>
           {!!data?.streak?.current && (
-            <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => open('growth')}>
+            <Pressable style={({ pressed }) => pressed && plainPress} onPress={() => open('growth')}>
               <Text style={s.streakText}>连续 {data.streak.current} 天</Text>
             </Pressable>
           )}
           <View style={{ flex: 1 }} />
           {bond && (
-            <Pressable style={({ pressed }) => [s.bondPill, pressed && pressFeedback]} onPress={() => open('bond')}>
+            <Pressable style={({ pressed }) => [s.bondPill, pressed && applePress]} onPress={() => open('bond')}>
               <Text style={s.bondLabel}>
                 {data?.relationship?.stage && data.relationship.stage !== bond.label ? `${data.relationship.stage} · ` : ''}Lv.{bond.level} {bond.label}
               </Text>
@@ -288,25 +288,25 @@ export function ChatScreen({ navigation }: Props) {
                 ? `有 ${data.nudge.dueReviews} 句外语到期啦，开启提醒不再错过复习`
                 : '开启每日提醒，不错过复习与约会邀请'}
             </Text>
-            <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => open('settings')}>
+            <Pressable style={({ pressed }) => pressed && plainPress} onPress={() => open('settings')}>
               <Text style={s.nudgeAction}>去开启</Text>
             </Pressable>
-            <Pressable style={({ pressed }) => pressed && pressFeedback} onPress={() => { setNudgeDismissed(true); setFlag('nexis.push_nudge_dismissed', '1'); }}>
+            <Pressable style={({ pressed }) => pressed && plainPress} onPress={() => { setNudgeDismissed(true); setFlag('nexis.push_nudge_dismissed', '1'); }}>
               <Text style={s.tiny}>暂不</Text>
             </Pressable>
           </View>
         )}
 
         <View style={s.actions}>
-          <Pressable style={({ pressed }) => [s.call, pressed && !busy && pressFeedback]} disabled={busy || !data}
+          <Pressable style={({ pressed }) => [s.call, pressed && !busy && applePress]} disabled={busy || !data}
             onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel, scene: data.scene, outfit: data.companion.worn })}>
             <Text style={s.callLabel}>语音通话</Text>
           </Pressable>
-          <Pressable style={({ pressed }) => [s.history, pressed && !busy && pressFeedback]} disabled={busy || !data}
+          <Pressable style={({ pressed }) => [s.history, pressed && !busy && applePress]} disabled={busy || !data}
             onPress={() => data && navigation.navigate('Journey', { chatId: data.sessionId, outfit: data.companion.worn })}>
             <Text style={s.historyLabel}>双人旅程</Text>
           </Pressable>
-          <Pressable style={({ pressed }) => [s.history, pressed && !busy && pressFeedback]} disabled={busy || !data}
+          <Pressable style={({ pressed }) => [s.history, pressed && !busy && applePress]} disabled={busy || !data}
             onPress={() => open('timeline')}>
             <Text style={s.historyLabel}>共同回忆</Text>
           </Pressable>
@@ -492,24 +492,24 @@ const s = StyleSheet.create({
   tiny: { color: colors.inkMuted, fontSize: 12, lineHeight: 17 },
   streakText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] },
   link: { color: colors.primaryText, fontSize: 13, fontWeight: '500', paddingVertical: 6 },
-  vipChip: { backgroundColor: colors.surfaceMuted, paddingHorizontal: 11, paddingVertical: 5, borderRadius: radius.pill },
-  vipChipActive: { backgroundColor: colors.surfaceAccent },
-  vipChipText: { color: colors.inkSecondary, fontSize: 12, fontWeight: '600' },
+  vipChip: { backgroundColor: colors.fillGray, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },
+  vipChipActive: { backgroundColor: colors.fillTinted },
+  vipChipText: { color: colors.ink, fontSize: 12, fontWeight: '600', letterSpacing: -0.1 },
   vipChipTextActive: { color: colors.primaryText },
   statusStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderColor: colors.border },
-  bondPill: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceSubtle, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  bondPill: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.fillGray, borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 5 },
   bondLabel: { color: colors.inkSecondary, fontSize: 11, fontWeight: '600' },
   nudgeBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surfaceAccent, borderRadius: radius.md, paddingVertical: 9, paddingHorizontal: 12, marginTop: 8 },
   nudgeAction: { color: colors.primaryText, fontSize: 12, fontWeight: '700' },
-  dim: { opacity: 0.45 },
+  dim: { opacity: 0.4 },
   blush: { color: colors.accentText, fontSize: 14, fontWeight: '600' },
   track: { width: 44, borderRadius: 2, height: 3, backgroundColor: colors.border },
   fill: { backgroundColor: colors.accent, height: 3, borderRadius: 2 },
   actions: { flexDirection: 'row', gap: 8, paddingTop: 10, paddingBottom: 4 },
-  call: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.primarySoft },
-  callLabel: { fontWeight: '600', color: colors.primaryText, fontSize: 13 },
-  history: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  historyLabel: { fontWeight: '500', color: colors.ink, fontSize: 13 },
+  call: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.fillTinted },
+  callLabel: { fontWeight: '600', color: colors.primaryText, fontSize: 13.5, letterSpacing: -0.1 },
+  history: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.fillGray },
+  historyLabel: { fontWeight: '600', color: colors.ink, fontSize: 13.5, letterSpacing: -0.1 },
   welcome: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md },
   gallery: { alignSelf: 'center', width: '100%', maxWidth: 360, aspectRatio: 2 / 3, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.portraitBg },
   thread: { paddingVertical: 14, gap: 11 },
@@ -530,13 +530,13 @@ const s = StyleSheet.create({
   fix: { borderLeftWidth: 2, borderColor: colors.primary, backgroundColor: colors.surfaceAccent, borderRadius: radius.sm, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4, gap: 4, marginTop: 4 },
   fixTitle: { color: colors.primaryText, fontWeight: '600', fontSize: 12 },
   composer: { gap: 10, borderTopColor: colors.border, borderTopWidth: 1, paddingTop: 10 },
-  chip: { borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 7 },
-  chipText: { color: colors.inkSecondary, fontSize: 13 },
-  inputRow: { flexDirection: 'row', gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, padding: 6, borderRadius: radius.lg, alignItems: 'center' },
-  input: { flex: 1, color: colors.ink, fontSize: 15, lineHeight: 21, paddingHorizontal: 10, minHeight: 38, maxHeight: 112 },
-  send: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.primary },
-  sendPressed: { backgroundColor: colors.primaryPressed },
-  sendText: { color: colors.inkInverse, fontSize: 14, fontWeight: '600' },
+  chip: { borderRadius: radius.pill, backgroundColor: colors.fillGray, paddingHorizontal: 13, paddingVertical: 7 },
+  chipText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500', letterSpacing: -0.1 },
+  inputRow: { flexDirection: 'row', gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, padding: 5, paddingLeft: 8, borderRadius: 24, alignItems: 'center' },
+  input: { flex: 1, color: colors.ink, fontSize: 15, lineHeight: 21, paddingHorizontal: 10, minHeight: 36, maxHeight: 112 },
+  send: { paddingHorizontal: 16, minHeight: 34, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
+  sendPressed: { backgroundColor: colors.primaryPressed, transform: [{ scale: 0.96 }] },
+  sendText: { color: colors.inkInverse, fontSize: 13.5, fontWeight: '600', letterSpacing: -0.1 },
   scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   sheet: { backgroundColor: colors.bg, width: '100%', maxWidth: 700, maxHeight: '86%', alignSelf: 'center', padding: 20, gap: 14, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderTopWidth: 1, borderColor: colors.border },
   editor: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, color: colors.ink, fontSize: 15, lineHeight: 22, padding: 14, minHeight: 84, textAlignVertical: 'top' },
