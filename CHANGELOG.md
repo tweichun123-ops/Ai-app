@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1] - 2026-12-28
+
+### Changed
+- **Banana3 Full Redraw of `careers.jpg`**: Redrew all 6 career editorial portraits (`1254×1254` 3×2 sheet) via dual-reference img2img preserving exact facial identity from `companions.jpg` and props from the career scenes in unified Contax T2 / Kodak Portra 400 35mm film photography; completely eliminated the musician's purple stage spotlights and the researcher's glowing CGI Milky Way galaxy.
+- **Banana3 Split Transparent `wardrobe_*.png` & Seamless `Character.tsx` Try-On**: Replaced legacy `wardrobe.jpg` with 4 separate skin-matched `512×512` alpha-transparent RGBA PNGs (`wardrobe_suit.png`, `wardrobe_sweater.png`, `wardrobe_shirt.png`, `wardrobe_denim.png`) matching the matte fabrics of `outfit_suit/sweater/shirt/denim.jpg` (removed crescent moon lapel pin, tie bar, diamond pendant necklace, denim star embroidery, and glossy purple rim lighting) with realistically slim centered necks and zero sprite-sheet bleed. Added 6 per-companion shallow-DOF room-continuation backdrops (`backdrop_*.png`, `418×417`) preserving bookshelves, sunlit windows, cherry blossoms, studios, and conservatories seamlessly behind the shoulders while erasing the original neck/shoulders. Simplified `Outfit` compositing in `Character.tsx` and removed flat SVG blink eyelid overlays over the photorealistic 35mm film portraits.
+- Bumped mobile app version in `mobile/package.json`, `mobile/package-lock.json`, and `mobile/app.json` from `0.3.0` to `0.3.1`.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added
