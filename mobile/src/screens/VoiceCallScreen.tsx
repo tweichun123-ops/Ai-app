@@ -1,5 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Animated,
+  AppState,
+  Easing,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppleButton } from '../components/AppleButton';
@@ -9,7 +22,7 @@ import { useAccount } from '../services/session';
 import { articulation, Mouth } from '../services/articulation';
 import { listen, read } from '../services/voice';
 import { errorText } from '../services/api';
-import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
+import { applePress, colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { moods, VoiceTurn } from '../types/chat';
 
@@ -25,6 +38,7 @@ const phases = {
 };
 type Phase = keyof typeof phases;
 const stylesByVoice = { kr_soft: [1, 0.9], jp_cool: [1, 1], en_deep: [0.8, 0.93] };
+const waveBase = [12, 22, 28, 20, 14];
 
 export function VoiceCallScreen({ route, navigation }: Props) {
   const { api, profile } = useAccount();
@@ -38,6 +52,8 @@ export function VoiceCallScreen({ route, navigation }: Props) {
   const [draft, setDraft] = useState('');
   const [typing, setTyping] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [reduceMotion, setReduceMotion] = useState(false);
+
   const session = useRef('');
   const revision = useRef(0);
   const closed = useRef(false);
@@ -47,6 +63,96 @@ export function VoiceCallScreen({ route, navigation }: Props) {
   const current = useRef<Phase>('idle');
   const last = useRef({ text: '', id: '' });
   const lang = profile!.language;
+
+  // Choreographed Apple FaceTime / Siri entrance & aura animations.
+  const enterFade = useRef(new Animated.Value(0)).current;
+  const portraitScale = useRef(new Animated.Value(1.06)).current;
+  const sheetY = useRef(new Animated.Value(44)).current;
+  const ring1 = useRef(new Animated.Value(0)).current;
+  const ring2 = useRef(new Animated.Value(0)).current;
+  const bars = useRef(waveBase.map(() => new Animated.Value(0.35))).current;
+
+  useEffect(() => {
+    let live = true;
+    AccessibilityInfo.isReduceMotionEnabled().then(on => {
+      if (!live) return;
+      setReduceMotion(on);
+      if (on) {
+        enterFade.setValue(1);
+        portraitScale.setValue(1);
+        sheetY.setValue(0);
+      } else {
+        Animated.parallel([
+          Animated.timing(enterFade, { toValue: 1, duration: 360, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }),
+          Animated.timing(portraitScale, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }),
+          Animated.spring(sheetY, { toValue: 0, damping: 22, stiffness: 190, useNativeDriver: Platform.OS !== 'web' }),
+        ]).start();
+      }
+    });
+    return () => { live = false; };
+  }, [enterFade, portraitScale, sheetY]);
+
+  const voicing = phase === 'listening' || phase === 'speaking';
+  const thinking = phase === 'joining' || phase === 'waiting';
+
+  useEffect(() => {
+    if (reduceMotion || !voicing) {
+      ring1.stopAnimation();
+      ring2.stopAnimation();
+      ring1.setValue(0);
+      ring2.setValue(0);
+      return;
+    }
+    const pulse = (val: Animated.Value, wait: number) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(wait),
+          Animated.timing(val, { toValue: 1, duration: 1500, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web' }),
+          Animated.timing(val, { toValue: 0, duration: 0, useNativeDriver: Platform.OS !== 'web' }),
+        ]),
+      );
+    const a1 = pulse(ring1, 0);
+    const a2 = pulse(ring2, 680);
+    a1.start();
+    a2.start();
+    return () => { a1.stop(); a2.stop(); };
+  }, [voicing, reduceMotion, ring1, ring2]);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      bars.forEach(b => b.setValue(voicing ? 0.72 : 0.32));
+      return;
+    }
+    if (voicing) {
+      const loops = bars.map((bar, idx) =>
+        Animated.loop(
+          Animated.sequence([
+            Animated.delay(idx * 90),
+            Animated.timing(bar, { toValue: 1, duration: 300 + idx * 55, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+            Animated.timing(bar, { toValue: 0.3, duration: 320 + (4 - idx) * 40, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+          ]),
+        ),
+      );
+      loops.forEach(l => l.start());
+      return () => loops.forEach(l => l.stop());
+    }
+    if (thinking) {
+      const loops = bars.map((bar, idx) =>
+        Animated.loop(
+          Animated.sequence([
+            Animated.delay(idx * 110),
+            Animated.timing(bar, { toValue: 0.65, duration: 480, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+            Animated.timing(bar, { toValue: 0.28, duration: 480, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+          ]),
+        ),
+      );
+      loops.forEach(l => l.start());
+      return () => loops.forEach(l => l.stop());
+    }
+    bars.forEach(b => {
+      Animated.timing(b, { toValue: 0.26, duration: 220, useNativeDriver: false }).start();
+    });
+  }, [voicing, thinking, reduceMotion, bars]);
 
   function transition(value: Phase) {
     current.current = value;
@@ -96,7 +202,6 @@ export function VoiceCallScreen({ route, navigation }: Props) {
       if (!valid(rev)) return;
       if (!ok) return pause('系统未能朗读。可以查看字幕，或检查设备的朗读设置。');
       if (!resume) return pause();
-      // Finish playback before reopening the mic to avoid transcribing the device.
       delay.current = setTimeout(() => { if (valid(rev)) hear(); }, 350);
     }, lips.cue);
     capture.current = () => { lips.stop(); cancel(); };
@@ -157,6 +262,17 @@ export function VoiceCallScreen({ route, navigation }: Props) {
     if (id) await api.hangUp(id);
   }
 
+  function exitSmooth() {
+    if (!navigation.isFocused()) return;
+    if (reduceMotion) {
+      navigation.goBack();
+      return;
+    }
+    Animated.timing(enterFade, { toValue: 0, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start(() => {
+      navigation.goBack();
+    });
+  }
+
   async function leave() {
     transition('leaving');
     try { await close(); }
@@ -164,7 +280,7 @@ export function VoiceCallScreen({ route, navigation }: Props) {
       setError('本机已停止通话，未能同步结束时间。可返回聊天。');
       return;
     }
-    if (navigation.isFocused()) navigation.goBack();
+    exitSmooth();
   }
 
   useEffect(() => {
@@ -186,95 +302,237 @@ export function VoiceCallScreen({ route, navigation }: Props) {
 
   const live = phase !== 'idle' && phase !== 'joining' && phase !== 'leaving';
   const clock = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+
   return (
-    <View style={s.root}>
+    <Animated.View style={[s.root, { opacity: enterFade }]}>
       <SceneBackdrop scene={route.params.scene} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[s.page, { paddingTop: Math.max(18, inset.top), paddingBottom: Math.max(14, inset.bottom) }]}>
-        <View style={s.bar}>
-          <Text style={s.title}>语音通话</Text>
-          <Text style={s.meta}>{lang} · {clock}</Text>
-        </View>
-        <ScrollView contentContainerStyle={s.thread} keyboardShouldPersistTaps="handled">
-          <View style={s.art}><Character profile={profile!} outfit={route.params.outfit}
-            mouth={mouth} mood={turn?.mood} listening={phase === 'listening'} /></View>
-          <View style={s.phasePill}>
-            <Text accessibilityLiveRegion="polite" style={s.phase}>{phases[phase]}</Text>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.flex}>
+        <View style={[s.header, { paddingTop: Math.max(18, inset.top + 8) }]}>
+          <Pressable
+            accessibilityLabel="返回聊天"
+            hitSlop={8}
+            style={({ pressed }) => [s.frostedBtn, pressed && applePress]}
+            onPress={phase === 'leaving' ? exitSmooth : leave}
+          >
+            <Text style={s.frostedBtnText}>‹</Text>
+          </Pressable>
+          <View style={s.headerCenter}>
+            <Text style={s.title}>语音通话</Text>
+            <Text style={s.meta}>{lang} · {clock}</Text>
           </View>
-          {!live && phase !== 'leaving' && <Text style={s.note}>
-            接通后，系统会把你的话转成文字，再朗读搭档的回复。系统语音服务可能联网。Nexis 只保存对话文字，不保存录音。{useModel ? '文字会发送给当前模型。' : '当前使用离线练习回复。'}
-          </Text>}
+          <View style={{ width: 36 }} />
+        </View>
+
+        <ScrollView contentContainerStyle={s.thread} keyboardShouldPersistTaps="handled">
+          <View style={s.auraStage}>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                s.auraRing,
+                {
+                  opacity: ring1.interpolate({ inputRange: [0, 1], outputRange: [0.42, 0] }),
+                  transform: [{ scale: ring1.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.24] }) }],
+                },
+              ]}
+            />
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                s.auraRing,
+                {
+                  opacity: ring2.interpolate({ inputRange: [0, 1], outputRange: [0.34, 0] }),
+                  transform: [{ scale: ring2.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.24] }) }],
+                },
+              ]}
+            />
+            <Animated.View style={[s.art, { transform: [{ scale: portraitScale }] }]}>
+              <Character profile={profile!} outfit={route.params.outfit} mouth={mouth} mood={turn?.mood} listening={phase === 'listening'} />
+            </Animated.View>
+          </View>
+
+          <View style={s.statusCluster}>
+            <View style={[s.phasePill, voicing && s.phasePillActive]}>
+              <Text accessibilityLiveRegion="polite" style={[s.phase, voicing && s.phaseActive]}>
+                {phases[phase]}
+              </Text>
+            </View>
+            <View style={s.waveform}>
+              {bars.map((bar, idx) => (
+                <Animated.View
+                  key={idx}
+                  style={[
+                    s.waveBar,
+                    {
+                      height: bar.interpolate({ inputRange: [0, 1], outputRange: [4, waveBase[idx]] }),
+                      opacity: bar.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+                    },
+                  ]}
+                />
+              ))}
+            </View>
+          </View>
+
+          {!live && phase !== 'leaving' && (
+            <Text style={s.note}>
+              接通后，系统会把你的话转成文字，再朗读搭档的回复。系统语音服务可能联网。Nexis 只保存对话文字，不保存录音。{useModel ? '文字会发送给当前模型。' : '当前使用离线练习回复。'}
+            </Text>
+          )}
           {!!partial && <Text style={s.subtitle}>{partial}</Text>}
-          {turn && !partial && <View style={s.box}>
-            <Text style={s.meta}>你{turn.mood ? ' · 可能' + moods[turn.mood] : ''}</Text>
-            <Text style={s.note}>{turn.userTranscript}</Text>
-            {!!turn.correction && <Text style={s.correct}>建议说  {turn.correction.corrected}</Text>}
-            <Text style={s.subtitle}>{turn.assistantReply}</Text>
-            <Text style={s.note}>{turn.translation}</Text>
-            {turn.engine === 'fallback' && <Text style={s.meta}>离线回复</Text>}
-          </View>}
+          {turn && !partial && (
+            <View style={s.box}>
+              <Text style={s.meta}>你{turn.mood ? ' · 可能' + moods[turn.mood] : ''}</Text>
+              <Text style={s.note}>{turn.userTranscript}</Text>
+              {!!turn.correction && <Text style={s.correct}>建议说  {turn.correction.corrected}</Text>}
+              <Text style={s.subtitle}>{turn.assistantReply}</Text>
+              <Text style={s.note}>{turn.translation}</Text>
+              {turn.engine === 'fallback' && <Text style={s.meta}>离线回复</Text>}
+            </View>
+          )}
           {!!error && <Text style={s.problem}>{error}</Text>}
         </ScrollView>
-        {live && typing && <View style={s.bar}>
-          <TextInput style={s.input} placeholder="输入一句话…" placeholderTextColor={colors.inkMuted} maxLength={1000}
-            value={draft} editable={phase === 'paused'} onChangeText={setDraft} />
-          <Pressable disabled={!draft.trim() || phase !== 'paused'}
-            style={({ pressed }) => pressed && !!draft.trim() && phase === 'paused' && pressFeedback}
-            onPress={() => submit(draft, false)}>
-            <Text style={s.phase}>发送</Text>
-          </Pressable>
-        </View>}
-        {phase === 'idle' && <>
-          <AppleButton title="接通并说话" variant="filled" size="lg" fullWidth onPress={() => connect(true)} />
-          <AppleButton title="仅打字，听回复" variant="plain" size="md" onPress={() => connect(false)} />
-        </>}
-        {live && phase !== 'waiting' && <View style={s.bar}>
-          {phase === 'paused' ? (
-            <AppleButton title="继续说话" variant="gray" size="md" style={{ flex: 1 }} onPress={() => { setTyping(false); hear(); }} />
-          ) : (
-            <AppleButton title={phase === 'speaking' ? '打断朗读' : '静音暂停'} variant="gray" size="md" style={{ flex: 1 }} onPress={() => pause()} />
+
+        <Animated.View
+          style={[
+            s.controlSheet,
+            {
+              paddingBottom: Math.max(18, inset.bottom + 12),
+              transform: [{ translateY: sheetY }],
+            },
+          ]}
+        >
+          {live && typing && (
+            <View style={s.inputRow}>
+              <TextInput
+                style={s.input}
+                placeholder="输入一句话…"
+                placeholderTextColor={colors.inkMuted}
+                maxLength={1000}
+                value={draft}
+                editable={phase === 'paused'}
+                onChangeText={setDraft}
+              />
+              <Pressable
+                disabled={!draft.trim() || phase !== 'paused'}
+                style={({ pressed }) => [s.sendBtn, (!draft.trim() || phase !== 'paused') && s.sendDisabled, pressed && !!draft.trim() && applePress]}
+                onPress={() => submit(draft, false)}
+              >
+                <Text style={s.sendText}>发送</Text>
+              </Pressable>
+            </View>
           )}
-          <AppleButton title={typing ? '收起键盘' : '改用文字'} variant="gray" size="md" style={{ flex: 1 }} onPress={() => { pause(); setTyping(!typing); }} />
-          {!!turn && phase === 'paused' && (
-            <AppleButton title="重听" variant="tinted" size="md" style={{ flex: 1 }} onPress={() => speak(turn.assistantReply, false)} />
+
+          {phase === 'idle' && (
+            <View style={s.stack}>
+              <AppleButton title="接通并说话" variant="filled" size="lg" fullWidth onPress={() => connect(true)} />
+              <AppleButton title="仅打字，听回复" variant="tinted" size="md" fullWidth onPress={() => connect(false)} />
+            </View>
           )}
-        </View>}
-        <AppleButton
-          title={live ? '挂断' : '返回聊天'}
-          variant={live ? 'destructive' : 'plain'}
-          size={live ? 'lg' : 'md'}
-          fullWidth={live}
-          onPress={phase === 'leaving' ? () => navigation.goBack() : leave}
-        />
+
+          {live && phase !== 'waiting' && (
+            <View style={s.row}>
+              {phase === 'paused' ? (
+                <AppleButton title="继续说话" variant="filled" size="md" style={{ flex: 1 }} onPress={() => { setTyping(false); hear(); }} />
+              ) : (
+                <AppleButton title={phase === 'speaking' ? '打断朗读' : '静音暂停'} variant="gray" size="md" style={{ flex: 1 }} onPress={() => pause()} />
+              )}
+              <AppleButton title={typing ? '收起键盘' : '改用文字'} variant="gray" size="md" style={{ flex: 1 }} onPress={() => { pause(); setTyping(!typing); }} />
+              {!!turn && phase === 'paused' && (
+                <AppleButton title="重听" variant="tinted" size="md" style={{ flex: 1 }} onPress={() => speak(turn.assistantReply, false)} />
+              )}
+            </View>
+          )}
+
+          <AppleButton
+            title={live ? '挂断' : '返回聊天'}
+            variant={live ? 'destructive' : 'plain'}
+            size={live ? 'lg' : 'md'}
+            fullWidth={live}
+            onPress={phase === 'leaving' ? exitSmooth : leave}
+          />
+        </Animated.View>
       </KeyboardAvoidingView>
-    </View>
+    </Animated.View>
   );
 }
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  page: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 540, paddingHorizontal: 22, gap: 10 },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  title: { fontFamily: fonts.serif, fontSize: 21, fontWeight: '600', color: colors.ink },
-  meta: { ...typography.caption, fontSize: 13, fontVariant: ['tabular-nums'] },
-  thread: { paddingVertical: 12, alignItems: 'center', gap: 14 },
-  art: { width: '62%', maxWidth: 228, aspectRatio: 0.77, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.portraitBg, borderWidth: 1, borderColor: colors.border, ...shadows.soft },
-  phasePill: { backgroundColor: colors.surfaceAccent, paddingHorizontal: 14, paddingVertical: 6, borderRadius: radius.pill },
-  phase: { fontSize: 13, color: colors.primaryText, fontWeight: '600' },
-  box: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 15, gap: 8, alignSelf: 'stretch', ...shadows.soft },
+  flex: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 6 },
+  frostedBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.soft,
+  },
+  frostedBtnText: { color: colors.ink, fontSize: 22, lineHeight: 24, marginTop: -2 },
+  headerCenter: { alignItems: 'center', gap: 1 },
+  title: { fontFamily: fonts.serif, fontSize: 19, fontWeight: '600', color: colors.ink },
+  meta: { ...typography.caption, fontSize: 12, fontVariant: ['tabular-nums'] },
+  thread: { paddingVertical: 14, paddingHorizontal: 22, alignItems: 'center', gap: 14 },
+  auraStage: { position: 'relative', width: 240, height: 300, alignItems: 'center', justifyContent: 'center' },
+  auraRing: {
+    position: 'absolute',
+    width: 228,
+    height: 288,
+    borderRadius: 34,
+    borderWidth: 2,
+    borderColor: 'rgba(181, 86, 117, 0.36)',
+  },
+  art: {
+    width: 216,
+    height: 276,
+    borderRadius: 28,
+    overflow: 'hidden',
+    backgroundColor: colors.portraitBg,
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.9)',
+    ...shadows.card,
+  },
+  statusCluster: { alignItems: 'center', gap: 10 },
+  phasePill: { backgroundColor: colors.surfaceMuted, paddingHorizontal: 15, paddingVertical: 6, borderRadius: radius.pill },
+  phasePillActive: { backgroundColor: colors.primarySoft },
+  phase: { fontSize: 13, color: colors.inkSecondary, fontWeight: '600' },
+  phaseActive: { color: colors.primaryText },
+  waveform: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 32 },
+  waveBar: { width: 4, borderRadius: 999, backgroundColor: colors.primary },
+  box: {
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderRadius: radius.xl,
+    padding: 16,
+    gap: 8,
+    alignSelf: 'stretch',
+    ...shadows.soft,
+  },
   subtitle: { ...typography.quote, fontSize: 17, lineHeight: 26 },
-  note: { ...typography.bodyMuted, fontSize: 14, lineHeight: 22 },
+  note: { ...typography.bodyMuted, fontSize: 13.5, lineHeight: 21, textAlign: 'center' },
   correct: { color: colors.primaryText, fontSize: 13, fontWeight: '600' },
-  problem: { color: colors.danger, fontSize: 13, lineHeight: 20 },
-  input: { color: colors.ink, fontSize: 15, flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, padding: 12, borderRadius: radius.md },
-  button: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md },
-  control: { color: colors.ink, textAlign: 'center', paddingVertical: 12, fontWeight: '500', fontSize: 14 },
-  controlLink: { color: colors.primaryText, textAlign: 'center', paddingVertical: 10, fontWeight: '500', fontSize: 14 },
-  primary: { backgroundColor: colors.primary, borderRadius: radius.md, padding: 14 },
-  primaryPressed: { backgroundColor: colors.primaryPressed },
-  primaryText: { color: colors.inkInverse, fontWeight: '600', fontSize: 15, textAlign: 'center' },
-  endPill: { backgroundColor: colors.dangerSoft, borderRadius: radius.pill, paddingVertical: 12, alignItems: 'center' },
-  end: { color: colors.danger, fontSize: 15, fontWeight: '600' },
-  backWrap: { paddingVertical: 10, alignItems: 'center' },
-  backText: { color: colors.inkSecondary, fontSize: 14, fontWeight: '500' },
+  problem: { color: colors.danger, fontSize: 13, lineHeight: 20, textAlign: 'center' },
+  controlSheet: {
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    gap: 10,
+    ...shadows.sheet,
+  },
+  stack: { gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  input: {
+    color: colors.ink,
+    fontSize: 15,
+    flex: 1,
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: radius.pill,
+  },
+  sendBtn: { backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 18, paddingVertical: 11 },
+  sendDisabled: { opacity: 0.4 },
+  sendText: { color: colors.inkInverse, fontSize: 14, fontWeight: '600' },
 });

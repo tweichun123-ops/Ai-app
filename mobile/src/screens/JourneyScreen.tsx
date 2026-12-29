@@ -13,6 +13,8 @@ import { useAccount } from '../services/session';
 import { DateList, GrowthHeader, HisStory, Section, Story, StudyPanel } from '../components/GrowthPanels';
 import { ShareCardModal } from '../components/ShareCardModal';
 import { AppleButton, SegmentedControl } from '../components/AppleButton';
+import { MetricStrip } from '../components/MetricStrip';
+import { SculptedDock } from '../components/SculptedDock';
 import { journeyCovers } from '../theme/assets';
 import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Growth, ShareCard, StoryAction, SceneKey, Trip } from '../types/chat';
@@ -285,6 +287,16 @@ export function JourneyScreen({ navigation, route }: Props) {
                 })}
               />
             )}
+            {growth && section === '他的成长' && (
+              <MetricStrip
+                items={[
+                  { value: growth.hero.traits.reduce((n, t) => n + t.score, 0), label: '成长点' },
+                  { value: `${growth.cards.filter(c => c.unlocked).length}/${growth.cards.length}`, label: '剧情卡' },
+                  { value: growth.rows.filter(r => r.passed).length, label: '已练句' },
+                  { value: `${growth.dates.filter(d => d.unlocked).length}/${growth.dates.length}`, label: '约会地' },
+                ]}
+              />
+            )}
             {growth && section === '他的成长' && <TodayLink life={growth.life} open={() => show('他的今天')} />}
             {growth && section === '他的成长' && <Shortcuts growth={growth} show={show} />}
             {growth && section === '他的成长' && <HisStory growth={growth} act={act} busy={busy}
@@ -399,6 +411,16 @@ export function JourneyScreen({ navigation, route }: Props) {
           </Pressable>}
         </ScrollView>
       </KeyboardAvoidingView>
+      {!pane && !trip && !date && (
+        <SculptedDock
+          active="journey"
+          onNavigate={key => {
+            if (key === 'chat') navigation.goBack();
+            else if (key === 'wardrobe') navigation.navigate('Wardrobe');
+            else if (key === 'vip') navigation.navigate('Subscription');
+          }}
+        />
+      )}
       <ShareCardModal card={shareCard} onClose={() => setShareCard(null)} />
     </View>
   );
@@ -407,7 +429,7 @@ export function JourneyScreen({ navigation, route }: Props) {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   frame: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 580, paddingHorizontal: 18 },
-  list: { gap: 14, paddingVertical: 14, paddingRight: 4 },
+  list: { gap: 14, paddingVertical: 14, paddingBottom: 108, paddingRight: 4 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   miniPortrait: { width: 64, height: 78, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
   heroPortrait: { width: '38%', aspectRatio: 0.77, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },

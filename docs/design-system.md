@@ -1,7 +1,7 @@
 # Nexis 视觉与体验设计规范
 
-> **定调风格**：暖白鼠尾草绿杂志风（Warm Alabaster & Sage Editorial）  
-> **参考气质**：Kinfolk / 观夏 — 克制、通透、有纸张与自然光的温度  
+> **定调风格**：柔雾玫瑰白 × 雕塑浮层苹果风（Sculpted Blush-Rose Apple Editorial，v0.4.0）  
+> **参考气质**：曲面浮层结构骨架（Ref 2）× 通透柔雾玫瑰白配色（Ref 1）× Apple HIG 流畅动效  
 > **目标人群**：24–40 岁都市青中年女性，重视审美洁净度、情绪分寸感与实用成长价值  
 > **Token 唯一事实源**：[`mobile/src/theme/theme.ts`](../mobile/src/theme/theme.ts)
 
@@ -11,27 +11,27 @@
 
 | 语义层级 | Token | 色值 | 使用场景 |
 | --- | --- | --- | --- |
-| 画布底色 | `colors.bg` | `#F8F6F2` | 全端背景，柔和暖象牙白 |
-| 主卡片纸面 | `colors.surface` | `#FFFFFF` | 聊天对方气泡、主内容卡 |
-| 轻纸面 | `colors.surfaceSubtle` | `#FBF9F6` | 选中态卡片、交替旅程卡 |
-| 柔灰米色块 | `colors.surfaceMuted` | `#F1ECE4` | 无边框胶囊、Tab 槽位、输入框浅底 |
-| 鼠尾草浅面 | `colors.surfaceAccent` | `#EBF1ED` | 轻强调条、状态标签、表达建议底色 |
-| 暖杏浅面 | `colors.surfaceWarm` | `#F6EEE9` | 免费体验卡、温和提示底色 |
-| 海报渐变 | `posterTop` / `posterBottom` | `#FAF7F2` → `#F1EAE0` | 3:4 分享海报与亚麻纸面质感 |
-| 品牌主色 | `colors.primary` | `#2F5246` | 主按钮、用户气泡、核心激活态 |
-| 主色按压 | `colors.primaryPressed` | `#254238` | 主按钮 pressed 反馈 |
-| 主色深字 | `colors.primaryText` | `#234237` | 链接、主色文字标签 |
-| 辅助点缀 | `colors.accent` | `#A66357` | 进度点、装饰细线、徽记圆点 |
-| 陶土深字 | `colors.accentText` | `#7D453B` | overline、副标题、稀有度文字 |
-| 正文墨黑 | `colors.ink` | `#1F1C1A` | 标题、正文、选中态细描边 |
-| 次级文本 | `colors.inkSecondary` | `#5A534C` | 说明文、译文、未选 Tab |
-| 弱提示字 | `colors.inkMuted` | `#8B8279` | 时间戳、页脚、占位符 |
-| 常规分割线 | `colors.border` | `#EAE4DC` | 卡片描边、列表分隔细线 |
-| 强分割线 | `colors.borderStrong` | `#D6CEC2` | 输入框、次按钮、海报外框 |
-| 危急提示 | `colors.danger` / `dangerSoft` | `#B64A4A` / `#F8ECEC` | 报错提示、挂断按钮柔底 |
-| 深奢按钮 | `darkSurface` / `darkAccentBorder` | `#26221F` / `#C8B598` | 终身会员等高阶 CTA |
+| 画布底色 | `colors.bg` | `#FAF7F8` | 全端背景，通透柔雾奶白 |
+| 主卡片纸面 | `colors.surface` | `#FFFFFF` | 曲面浮层底页、聊天对方气泡、主内容卡 |
+| 轻纸面 | `colors.surfaceSubtle` | `#FDFBFC` | 选中态卡片、交替旅程卡 |
+| 柔灰玫瑰色块 | `colors.surfaceMuted` | `#F3EEF0` | 指标条（`MetricStrip`）、无边框胶囊、未选 Tab |
+| 柔雾强调面 | `colors.surfaceAccent` | `#F9EFF3` | 状态标签、表达建议底色 |
+| 顶部雾感渐变 | `heroWashTop` / `heroWashBottom` | `#F7E9F0` → `#FAF7F8` | 登录页柔雾氛围背景 |
+| 海报渐变 | `posterTop` / `posterBottom` | `#FBF6F8` → `#F2E9ED` | 3:4 分享海报底色 |
+| 品牌主色 | `colors.primary` | `#B55675` | 主按钮、语音通话按钮、用户气泡、悬浮底栏激活态 |
+| 主色按压 | `colors.primaryPressed` | `#9A4360` | 主按钮 pressed 反馈 |
+| 主色深字 | `colors.primaryText` | `#8F3B58` | 链接、主色文字标签、状态胶囊文字 |
+| 辅助点缀 | `colors.accent` | `#9C6B7C` | 进度点、装饰细线 |
+| 辅助深字 | `colors.accentText` | `#7D4C5E` | overline、副标题、稀有度文字 |
+| 正文墨黑 | `colors.ink` | `#1C191B` | 标题、正文、图标 |
+| 次级文本 | `colors.inkSecondary` | `#5D555A` | 说明文、译文、未选 Tab |
+| 弱提示字 | `colors.inkMuted` | `#8D8489` | 时间戳、页脚、指标标签 |
+| 常规分割线 | `colors.border` | `#EFE8EB` | 卡片描边、列表分隔细线 |
+| 强分割线 | `colors.borderStrong` | `#DFD5D9` | 指标竖线、分页点未选态、输入框描边 |
+| 危急提示 | `colors.danger` / `dangerSoft` | `#C24653` / `#FAECEE` | 报错提示、挂断按钮柔底 |
+| 曜石黑容器 | `colors.appleDark` | `#18181B` | 悬浮底栏（`SculptedDock`）、激活分类胶囊、高阶 CTA |
 
-> **硬约束**：除 `theme.ts` 外，UI 组件与屏幕文件不得硬编码界面颜色；角色 `Character.tsx` 与简笔 `Portrait.tsx` 的五官、肤色与服装坐标数据保持独立，不随主题改动。
+> **硬约束**：除 `theme.ts` 与海报 Canvas 绘制层外，UI 组件与屏幕文件不得硬编码界面颜色；生产代码保持 **零 SVG**（`react-native-svg` 已全部移除）。
 
 ---
 
@@ -94,17 +94,24 @@
 | 会员静物头图 | `vip_banner.jpg` | `1200×675`（16:9） | `SubscriptionScreen.tsx` |
 | 品牌图标与站点图标（v0.3.0 重绘） | `icon.png` / `favicon.png` | `512×512` / `64×64` | `mobile/app.json`（Banana3 棉麻纸面压纹鼠尾草绿 `N.` + 陶土圆点） |
 | 角色原画与职业图鉴 | `companions.jpg`（v0.3.0 重绘）/ `careers.jpg`（v0.3.1 重绘） | `1254×1254` | `Character.tsx`、`Collection.tsx`、`LifePanel.tsx`（保持 3×2 五官对齐；移除 35mm 真人肖像上的矢量闭眼遮罩） |
-| 独立透明试穿贴图与景深延展背景（v0.3.1 重绘） | `wardrobe_suit/sweater/shirt/denim.png` / `backdrop_*.png` | `512×512` / `418×417` | `Character.tsx`（独立透明 PNG 消除拼图渗边，统一肤色并由真实房间背景浅景深延展替换平涂色带） |
+| 独立透明试穿贴图、羽化头像与景深背景（v0.3.1–v0.4.0） | `wardrobe_suit/sweater/shirt/denim.png` / `head_*.png` / `backdrop_*.png` | `512×512` / `418×360` / `418×417` | `Character.tsx`（纯 `View` + `Image` 零 SVG 分层合成，预烘焙柔和下颌阴影与换装淡入） |
 
-**素材生成约束**：暖白/燕麦/鼠尾草绿/陶土低饱和胶片色调；无画面内文字、水印、霓虹紫粉或塑料 3D 光泽；场景、单品与静物图不出现人脸。
+**素材生成约束**：暖白/柔雾粉/烟粉玫瑰/低饱和胶片色调；无画面内文字、水印、霓虹紫粉或塑料 3D 光泽；场景、单品与静物图不出现人脸。
 
 ### 5.1 Apple HIG 按钮与分段控制规范（v0.3.0）
 
 统一组件：[`mobile/src/components/AppleButton.tsx`](../mobile/src/components/AppleButton.tsx)（`GradientButton.tsx` 亦直接委托给 `AppleButton`）。
 
-- **`AppleButton` 6 种语义样式**：`filled`（鼠尾草实心主操作）、`tinted`（11% 鼠尾草浅底无边框次操作）、`gray`（6.5% 墨黑浅底中性操作）、`plain`（无底色文字动作 / 导航 `‹` 返回）、`destructive`（柔红浅底危险操作如挂断）、`premium`（`#1D1D1F` 深色高阶 CTA）。
+- **`AppleButton` 6 种语义样式**：`filled`（烟粉玫瑰实心主操作）、`tinted`（11% 主色浅底无边框次操作）、`gray`（6% 墨黑浅底中性操作）、`plain`（无底色文字动作 / 导航 `‹` 返回）、`destructive`（柔红浅底危险操作如挂断）、`premium`（`#18181B` 曜石黑高阶 CTA）。
 - **尺寸与形态**：默认全胶囊（`radius.pill`），输入框旁操作可用 `rounded`；`lg` 50px / `md` 42px / `sm` 34px；紧凑字距（`-0.1` 至 `-0.2`）；非 `plain` 按压缩放 `scale: 0.975`、`opacity: 0.82`，`plain` 按压 `opacity: 0.42`。
 - **`SegmentedControl`**：模拟 iOS `UISegmentedControl`，浅灰轨道（`segmentedTrack`）+ 白色轻投影选中滑块，用于登录语言、旅程语种（支持待复习角标）、旅程 4 栏、来信 3 栏、计划弹窗 2 栏及订阅计费周期。
+
+### 5.2 雕塑浮层组件与优雅交互规范（v0.4.0）
+
+- **零 SVG 渲染引擎**：`Character.tsx` 与 `Portrait.tsx` 完全移除 `react-native-svg`，改用原生 `View` / `Image` / `Animated.View` + `head_*.png` 羽化图层，保持全端零 SVG 依赖。
+- **指标条（[`MetricStrip.tsx`](../mobile/src/components/MetricStrip.tsx)）**：圆角浅灰玫瑰底 + 竖向细线分割 + 等宽数字，用于 `JourneyScreen`（4 列成长数据）、`WardrobeScreen` 与 `OutfitDetailScreen`（3 列单品规格）。
+- **悬浮胶囊底栏（[`SculptedDock.tsx`](../mobile/src/components/SculptedDock.tsx)）**：曜石黑浮层胶囊 + 烟粉玫瑰激活态，挂载于 `WardrobeScreen` 与 `JourneyScreen` 总览页（聊天页保留键盘输入空间不叠加底栏）。
+- **滑动试穿与语音切入**：`WardrobeScreen` 支持横向分页滑动试穿、缩放透明度插值、左右半透箭头与圆形单品缩略图联动；`VoiceCallScreen` 采用 `fade_from_bottom` 转场、弹性进出场动效（兼容减弱动态效果）、同心圆呼吸光环与 5 柱声波指示条。
 
 ---
 

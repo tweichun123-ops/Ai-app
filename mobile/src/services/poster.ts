@@ -78,18 +78,18 @@ async function renderPosterCanvas(card: ShareCard): Promise<HTMLCanvasElement | 
     ctx.fillRect(0, 0, W, H);
   } else {
     const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#FAF7F2');
-    grad.addColorStop(1, '#F1EAE0');
+    grad.addColorStop(0, '#FBF6F8');
+    grad.addColorStop(1, '#F2E9ED');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
   }
 
   // Quiet hairline double editorial frame
-  ctx.strokeStyle = 'rgba(214, 206, 194, 0.9)';
+  ctx.strokeStyle = 'rgba(223, 213, 217, 0.92)';
   ctx.lineWidth = 1.5;
   drawRoundRect(ctx, 48, 48, W - 96, H - 96, 18);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(229, 221, 210, 0.85)';
+  ctx.strokeStyle = 'rgba(239, 232, 235, 0.88)';
   ctx.lineWidth = 1;
   drawRoundRect(ctx, 64, 64, W - 128, H - 128, 12);
   ctx.stroke();
@@ -98,30 +98,30 @@ async function renderPosterCanvas(card: ShareCard): Promise<HTMLCanvasElement | 
   const badge = card.kind === 'weekly' ? '每周学习手记' : (card.rarityLabel || 'NEXIS 纪念卡');
   ctx.font = `600 22px ${SANS}`;
   const bw = ctx.measureText(badge).width + 48;
-  ctx.fillStyle = 'rgba(235, 241, 237, 0.94)';
+  ctx.fillStyle = 'rgba(247, 235, 240, 0.94)';
   drawRoundRect(ctx, 104, 118, bw, 48, 24);
   ctx.fill();
-  ctx.fillStyle = '#234237';
+  ctx.fillStyle = '#8F3B58';
   ctx.fillText(badge, 128, 150);
 
   // Editorial top-right wordmark
-  ctx.fillStyle = '#5A534C';
+  ctx.fillStyle = '#5D555A';
   ctx.font = `600 24px ${SERIF}`;
   ctx.fillText('NEXIS', W - 188, 150);
 
   // Quiet masthead overline
-  ctx.fillStyle = '#8B8279';
+  ctx.fillStyle = '#8D8489';
   ctx.font = `600 18px ${SANS}`;
   ctx.fillText('NEXIS  ·  EDITORIAL NOTE', 104, 240);
 
   // Subtitle
-  ctx.fillStyle = '#7D453B';
+  ctx.fillStyle = '#7D4C5E';
   ctx.font = `600 27px ${SANS}`;
   ctx.fillText(card.subtitle, 104, 290);
 
   // Serif title
   const displayTitle = card.kind === 'weekly' && card.title.includes('战报') ? '本周陪伴与学习手记' : card.title;
-  ctx.fillStyle = '#1F1C1A';
+  ctx.fillStyle = '#1C191B';
   ctx.font = `600 58px ${SERIF}`;
   let y = 378;
   for (const row of wrapText(ctx, displayTitle, W - 208).slice(0, 2)) {
@@ -129,14 +129,14 @@ async function renderPosterCanvas(card: ShareCard): Promise<HTMLCanvasElement | 
     y += 78;
   }
 
-  // Delicate terracotta accent rule
-  ctx.fillStyle = '#A66357';
+  // Delicate dusty rose accent rule
+  ctx.fillStyle = '#B55675';
   drawRoundRect(ctx, 104, y - 16, 84, 3, 1.5);
   ctx.fill();
   y += 62;
 
   // Target-language quote in editorial italic serif
-  ctx.fillStyle = '#1F1C1A';
+  ctx.fillStyle = '#1C191B';
   ctx.font = `italic 36px ${SERIF}`;
   for (const row of wrapText(ctx, card.quoteEn, W - 208).slice(0, 4)) {
     ctx.fillText(row, 104, y);
@@ -144,7 +144,7 @@ async function renderPosterCanvas(card: ShareCard): Promise<HTMLCanvasElement | 
   }
 
   y += 28;
-  ctx.fillStyle = '#5A534C';
+  ctx.fillStyle = '#5D555A';
   ctx.font = `30px ${SANS}`;
   for (const row of wrapText(ctx, card.quoteZh, W - 208).slice(0, 5)) {
     ctx.fillText(row, 104, y);
@@ -152,7 +152,7 @@ async function renderPosterCanvas(card: ShareCard): Promise<HTMLCanvasElement | 
   }
 
   // Companion signature
-  ctx.fillStyle = '#6E655D';
+  ctx.fillStyle = '#6C6469';
   ctx.font = `500 26px ${SERIF}`;
   ctx.fillText(`— ${card.companionName} · Nexis 三语陪伴`, 104, H - 258);
 
@@ -160,15 +160,15 @@ async function renderPosterCanvas(card: ShareCard): Promise<HTMLCanvasElement | 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
   drawRoundRect(ctx, 104, H - 210, W - 208, 110, 16);
   ctx.fill();
-  ctx.strokeStyle = '#DDD5C9';
+  ctx.strokeStyle = '#DFD5D9';
   ctx.lineWidth = 1;
   drawRoundRect(ctx, 104, H - 210, W - 208, 110, 16);
   ctx.stroke();
 
-  ctx.fillStyle = '#2F5246';
+  ctx.fillStyle = '#B55675';
   ctx.font = `600 32px ${SERIF}`;
   ctx.fillText(`邀请码  ${card.inviteCode}`, 136, H - 154);
-  ctx.fillStyle = '#5A534C';
+  ctx.fillStyle = '#5D555A';
   ctx.font = `22px ${SANS}`;
   ctx.fillText('打开 Nexis 填写邀请码，双方各得 150 心动值', 136, H - 118);
 
