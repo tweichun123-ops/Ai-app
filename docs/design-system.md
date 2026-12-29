@@ -93,7 +93,8 @@
 | 海报与信笺棉麻纸底 | `poster_linen.jpg` | `900×1200`（3:4） | `ShareCardModal.tsx`、`poster.ts`、`LifePanel.tsx`（30 天来信信笺）、`Collection.tsx`（手记卡面） |
 | 会员静物头图 | `vip_banner.jpg` | `1200×675`（16:9） | `SubscriptionScreen.tsx` |
 | 品牌图标与站点图标（v0.3.0 重绘） | `icon.png` / `favicon.png` | `512×512` / `64×64` | `mobile/app.json`（Banana3 棉麻纸面压纹鼠尾草绿 `N.` + 陶土圆点） |
-| 角色原画、职业图鉴与试穿贴图 | `companions.jpg`（v0.3.0 重绘）/ `careers.jpg`（胶片调色）/ `wardrobe.jpg` | `1254×1254` | `Character.tsx`、`Collection.tsx`、`LifePanel.tsx`（保持 3×2 / 换装坐标与五官对齐） |
+| 角色原画与职业图鉴 | `companions.jpg`（v0.3.0 重绘）/ `careers.jpg`（v0.3.1 重绘） | `1254×1254` | `Character.tsx`、`Collection.tsx`、`LifePanel.tsx`（保持 3×2 五官对齐；移除 35mm 真人肖像上的矢量闭眼遮罩） |
+| 独立透明试穿贴图与景深延展背景（v0.3.1 重绘） | `wardrobe_suit/sweater/shirt/denim.png` / `backdrop_*.png` | `512×512` / `418×417` | `Character.tsx`（独立透明 PNG 消除拼图渗边，统一肤色并由真实房间背景浅景深延展替换平涂色带） |
 
 **素材生成约束**：暖白/燕麦/鼠尾草绿/陶土低饱和胶片色调；无画面内文字、水印、霓虹紫粉或塑料 3D 光泽；场景、单品与静物图不出现人脸。
 
