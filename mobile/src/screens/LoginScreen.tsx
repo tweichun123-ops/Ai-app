@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { AppleButton, SegmentedControl } from '../components/AppleButton';
 import { GradientButton } from '../components/GradientButton';
 import { Character } from '../components/Character';
@@ -171,6 +172,12 @@ export function LoginScreen() {
 
   return (
     <View style={s.root}>
+      <LinearGradient
+        colors={[colors.heroWashTop, colors.bg]}
+        locations={[0, 0.55]}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
         <View style={s.form}>
           <View style={s.headerBlock}>
@@ -345,8 +352,8 @@ const s = StyleSheet.create({
   badge: { color: colors.inkSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 0.8, backgroundColor: colors.surfaceMuted, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden' },
   attribBanner: { backgroundColor: colors.surfaceAccent, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
   attribText: { color: colors.primaryText, fontSize: 12, fontWeight: '600', textAlign: 'center' },
-  showcaseCard: { flexDirection: 'row', gap: 16, padding: 16, borderRadius: radius.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', ...shadows.soft },
-  art: { width: 116, height: 152, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
+  showcaseCard: { flexDirection: 'row', gap: 16, padding: 16, borderRadius: radius.sheet, backgroundColor: colors.surface, alignItems: 'center', ...shadows.card },
+  art: { width: 116, height: 152, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.portraitBg },
   heroInfo: { flex: 1, gap: 6 },
   heroTag: { ...typography.overline },
   heroName: { ...typography.h1 },
@@ -355,8 +362,8 @@ const s = StyleSheet.create({
   voiceBtn: { alignSelf: 'flex-start', marginTop: 4, backgroundColor: colors.surfaceAccent, borderRadius: radius.pill, paddingHorizontal: 13, paddingVertical: 6 },
   voiceBtnText: { color: colors.primaryText, fontSize: 12, fontWeight: '600' },
   pillScroll: { gap: 8, paddingVertical: 2 },
-  heroPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.fillGray },
-  heroPillActive: { backgroundColor: colors.primary },
+  heroPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
+  heroPillActive: { backgroundColor: colors.appleDark },
   heroPillText: { color: colors.inkSecondary, fontSize: 12.5, fontWeight: '600', letterSpacing: -0.1 },
   heroPillTextActive: { color: colors.inkInverse, fontWeight: '600' },
   langRow: { flexDirection: 'row', gap: 8 },

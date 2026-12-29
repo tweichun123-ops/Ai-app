@@ -2,12 +2,12 @@
   "expo": {
     "name": "Nexis Mobile",
     "slug": "nexis-mobile",
-    "version": "0.3.1",
+    "version": "0.4.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "splash": {
-      "backgroundColor": "#F8F6F2",
+      "backgroundColor": "#FAF7F8",
       "resizeMode": "contain"
     },
     "platforms": [

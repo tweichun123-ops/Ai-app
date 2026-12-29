@@ -23,7 +23,7 @@ function Routes() {
   const { account } = useSession();
   return (
     <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
         {!account ? (
           <Stack.Screen name="Login" component={LoginScreen} />
         ) : !account.profile ? (
@@ -32,11 +32,11 @@ function Routes() {
           <>
             <Stack.Screen name="Chat" component={ChatScreen} />
             <Stack.Screen name="Journey" component={JourneyScreen} />
-            <Stack.Screen name="VoiceCall" component={VoiceCallScreen} />
+            <Stack.Screen name="VoiceCall" component={VoiceCallScreen} options={{ animation: 'fade_from_bottom' }} />
             <Stack.Screen name="Wardrobe" component={WardrobeScreen} />
-            <Stack.Screen name="OutfitDetail" component={OutfitDetailScreen} />
+            <Stack.Screen name="OutfitDetail" component={OutfitDetailScreen} options={{ animation: 'fade_from_bottom' }} />
             <Stack.Screen name="EditCompanion" component={CustomizationWizardScreen} />
-            <Stack.Screen name="Subscription" component={SubscriptionScreen} />
+            <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ animation: 'slide_from_bottom' }} />
           </>
         )}
       </Stack.Navigator>

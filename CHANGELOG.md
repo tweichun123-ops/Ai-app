@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0] - 2026-12-28
+
+### Added
+- **Sculpted Blush-Rose Apple Editorial Design System**: Adopted the sculpted overlapping sheet architecture (Ref 2) paired with the luminous blush-alabaster & muted dusty rose-plum palette (Ref 1: `#FAF7F8` canvas, `#B55675` dusty rose-plum primary, `#8F3B58` primary text, `#18181B` obsidian active pills & floating dock). Added `heroWashTop`/`heroWashBottom`, `radius.sheet`/`radius.dock`, and `shadows.sheet`/`shadows.dock` tokens in `mobile/src/theme/theme.ts`, and synced `mobile/app.json` and `mobile/src/services/poster.ts`.
+- **Reusable Zero-SVG `MetricStrip` & `SculptedDock`**: Added [`MetricStrip.tsx`](mobile/src/components/MetricStrip.tsx) (rounded neutral 3/4-column metric bar with hairline dividers and tabular numerals) and [`SculptedDock.tsx`](mobile/src/components/SculptedDock.tsx) (floating obsidian capsule dock with dusty-rose active pill).
+- **Swipeable Wardrobe Try-On Carousel & Smooth Apple Voice Cut-In**:
+  - Redesigned `WardrobeScreen.tsx` with a horizontal paging `Animated.ScrollView` try-on carousel (interpolated scale/opacity glide, translucent left/right chevrons, expanding Apple pill pagination dots), overlapping curved white bottom sheet, 3-column spec strip, circular `64×64` lookbook thumbnail selector, and floating `SculptedDock`.
+  - Redesigned `OutfitDetailScreen.tsx` with a full-bleed hero portrait, frosted circular back button, overlapping curved white sheet, and `MetricStrip`.
+  - Upgraded `VoiceCallScreen.tsx` with `fade_from_bottom` stack transition (`AppNavigator.tsx`), choreographed spring entrance & exit animations (respecting Reduce Motion), zero-SVG concentric pulsing dusty-rose voice aura rings, 5-bar animated acoustic waveform, and frosted bottom control sheet.
+  - Added blush-mist hero wash and obsidian active pills to `LoginScreen.tsx`, solid dusty-rose `语音通话` button in `ChatScreen.tsx`, and 4-column `MetricStrip` + `SculptedDock` to `JourneyScreen.tsx`.
+
+### Changed
+- **Zero-SVG Production Code**: Replaced the last two `react-native-svg` components ([`Character.tsx`](mobile/src/components/Character.tsx) and [`Portrait.tsx`](mobile/src/components/Portrait.tsx)) with pure React Native `View` / `Image` / `Animated.View` layering and 6 pre-masked feathered head cutouts (`mobile/assets/head_*.png`, `418×360`) with baked soft chin cast shadows and smooth `outfitFade` transitions (`rg "react-native-svg|<Svg" mobile/src/` → 0 matches).
+- Bumped mobile app version in `mobile/package.json`, `mobile/package-lock.json`, and `mobile/app.json` from `0.3.1` to `0.4.0`.
+
 ## [0.3.1] - 2026-12-28
 
 ### Changed
