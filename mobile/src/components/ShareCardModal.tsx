@@ -190,10 +190,10 @@ export function ShareCardModal({ card, onClose }: { card: ShareCard | null; onCl
 
 const s = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', padding: 20 },
-  dialog: { maxWidth: 460, width: '100%', alignSelf: 'center', backgroundColor: colors.surface, borderRadius: radius.xl, padding: 18, gap: 12, borderWidth: 1, borderColor: colors.border, ...shadows.glow },
+  dialog: { maxWidth: 460, width: '100%', alignSelf: 'center', backgroundColor: colors.surface, borderRadius: radius.sheet, padding: 18, gap: 12, borderWidth: 1, borderColor: colors.border, ...shadows.glow },
   poster: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.posterTop, borderWidth: 1, borderColor: colors.borderStrong },
   bgImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
-  paperVeil: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(250, 247, 242, 0.26)' },
+  paperVeil: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(250, 247, 248, 0.26)' },
   posterContent: { padding: 20, gap: 10 },
   fullscreenWrap: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: 10 },
   fullscreenBack: { alignSelf: 'flex-end', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
@@ -213,7 +213,7 @@ const s = StyleSheet.create({
   fullInviteCode: { fontFamily: fonts.serif, color: colors.primary, fontSize: 17, fontWeight: '600', letterSpacing: 1.5 },
   fullInviteHint: { color: colors.inkSecondary, fontSize: 11 },
   badgeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  rarity: { color: colors.primaryText, fontSize: 11, fontWeight: '600', backgroundColor: 'rgba(235, 241, 237, 0.92)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden' },
+  rarity: { color: colors.primaryText, fontSize: 11, fontWeight: '600', backgroundColor: 'rgba(247, 235, 240, 0.92)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden' },
   langTag: { color: colors.inkSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 0.5 },
   subtitle: { color: colors.accentText, fontSize: 12, fontWeight: '600', letterSpacing: 0.4 },
   title: { fontFamily: fonts.serif, color: colors.ink, fontSize: 22, fontWeight: '600', lineHeight: 29, letterSpacing: 0.2 },

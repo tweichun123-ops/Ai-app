@@ -300,6 +300,12 @@ export function ChatScreen({ navigation }: Props) {
         <View style={s.actions}>
           <Pressable style={({ pressed }) => [s.call, pressed && !busy && applePress]} disabled={busy || !data}
             onPress={() => data && navigation.navigate('VoiceCall', { chatId: data.sessionId, useModel, scene: data.scene, outfit: data.companion.worn })}>
+            <View style={s.callWave} accessible={false}>
+              <View style={[s.callWaveBar, { height: 6 }]} />
+              <View style={[s.callWaveBar, { height: 12 }]} />
+              <View style={[s.callWaveBar, { height: 9 }]} />
+              <View style={[s.callWaveBar, { height: 5 }]} />
+            </View>
             <Text style={s.callLabel}>语音通话</Text>
           </Pressable>
           <Pressable style={({ pressed }) => [s.history, pressed && !busy && applePress]} disabled={busy || !data}
@@ -372,6 +378,7 @@ export function ChatScreen({ navigation }: Props) {
       <Modal visible={!!panel} animationType="slide" transparent onRequestClose={() => open()}>
         <KeyboardAvoidingView style={s.scrim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={[s.sheet, { paddingBottom: insets.bottom + 20 }]}>
+            <View style={s.grabber} accessible={false} />
             <View style={s.row}>
               <Text style={[s.heading, { flex: 1 }]}>{panel && panelTitles[panel]}</Text>
               <Link label="完成" disabled={busy} onPress={() => open()} />
@@ -506,7 +513,9 @@ const s = StyleSheet.create({
   track: { width: 44, borderRadius: 2, height: 3, backgroundColor: colors.border },
   fill: { backgroundColor: colors.primary, height: 3, borderRadius: 2 },
   actions: { flexDirection: 'row', gap: 8, paddingTop: 10, paddingBottom: 4 },
-  call: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.primary, ...shadows.soft },
+  call: { flex: 1, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.primary, ...shadows.soft },
+  callWave: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 14 },
+  callWaveBar: { width: 2.5, borderRadius: 2, backgroundColor: colors.inkInverse },
   callLabel: { fontWeight: '600', color: colors.inkInverse, fontSize: 13.5, letterSpacing: -0.1 },
   history: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
   historyLabel: { fontWeight: '600', color: colors.ink, fontSize: 13.5, letterSpacing: -0.1 },
@@ -538,7 +547,8 @@ const s = StyleSheet.create({
   sendPressed: { backgroundColor: colors.primaryPressed, transform: [{ scale: 0.96 }] },
   sendText: { color: colors.inkInverse, fontSize: 13.5, fontWeight: '600', letterSpacing: -0.1 },
   scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
-  sheet: { backgroundColor: colors.bg, width: '100%', maxWidth: 700, maxHeight: '86%', alignSelf: 'center', padding: 20, gap: 14, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderTopWidth: 1, borderColor: colors.border },
+  grabber: { width: 36, height: 5, borderRadius: 2.5, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: 4 },
+  sheet: { backgroundColor: colors.bg, width: '100%', maxWidth: 700, maxHeight: '86%', alignSelf: 'center', paddingTop: 10, paddingHorizontal: 20, gap: 14, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, ...shadows.sheet },
   editor: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, color: colors.ink, fontSize: 15, lineHeight: 22, padding: 14, minHeight: 84, textAlignVertical: 'top' },
   box: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md },
   settingsCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 15, gap: 8 },

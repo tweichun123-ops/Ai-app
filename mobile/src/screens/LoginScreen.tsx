@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppleButton, SegmentedControl } from '../components/AppleButton';
 import { GradientButton } from '../components/GradientButton';
@@ -47,6 +47,11 @@ export function LoginScreen() {
   const [selectedLang, setSelectedLang] = useState<LanguageOption>(attrib.language || 'ja-JP');
   const [playing, setPlaying] = useState(false);
   const stopVoice = useRef<() => void>(() => {});
+  const reduceMotion = useRef(false);
+  const didMountCard = useRef(false);
+  const cardOpacity = useRef(new Animated.Value(1)).current;
+  const cardScale = useRef(new Animated.Value(1)).current;
+  const waveBars = useRef([0.5, 1, 0.78, 0.42].map(v => new Animated.Value(v))).current;
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [inviteCode, setInviteCode] = useState(attrib.inviteCode || '');
@@ -56,6 +61,88 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
   const [message, setMessage] = useState(expired ? '登录已过期，请重新登录' : '');
+
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled().then(val => {
+      if (active) reduceMotion.current = Boolean(val);
+    }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', val => {
+      reduceMotion.current = Boolean(val);
+    });
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!didMountCard.current) {
+      didMountCard.current = true;
+      return;
+    }
+    if (reduceMotion.current) {
+      cardOpacity.setValue(1);
+      cardScale.setValue(1);
+      return;
+    }
+    cardOpacity.setValue(0.72);
+    cardScale.setValue(0.985);
+    Animated.parallel([
+      Animated.timing(cardOpacity, {
+        toValue: 1,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(cardScale, {
+        toValue: 1,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [selectedTemplate, selectedLang, cardOpacity, cardScale]);
+
+  useEffect(() => {
+    const resting = [0.5, 1, 0.78, 0.42];
+    if (!playing || reduceMotion.current) {
+      waveBars.forEach((bar, idx) => {
+        bar.stopAnimation();
+        bar.setValue(resting[idx]);
+      });
+      return;
+    }
+    const targets = [
+      [0.35, 0.92],
+      [0.52, 1],
+      [0.42, 0.88],
+      [0.28, 0.76],
+    ];
+    const loops = waveBars.map((bar, idx) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(bar, {
+            toValue: targets[idx][1],
+            duration: 280 + idx * 55,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(bar, {
+            toValue: targets[idx][0],
+            duration: 260 + idx * 45,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ]),
+      ),
+    );
+    loops.forEach(loop => loop.start());
+    return () => {
+      loops.forEach(loop => loop.stop());
+      waveBars.forEach((bar, idx) => bar.setValue(resting[idx]));
+    };
+  }, [playing, waveBars]);
 
   useEffect(() => {
     const channel = attrib.channel || (attrib.inviteCode ? 'referral' : 'direct');
@@ -196,7 +283,7 @@ export function LoginScreen() {
             </View>
           )}
 
-          <View style={s.showcaseCard}>
+          <Animated.View style={[s.showcaseCard, { opacity: cardOpacity, transform: [{ scale: cardScale }] }]}>
             <View style={s.art}>
               <Character profile={{ ...defaultProfile, template: selectedTemplate, language: selectedLang }} />
             </View>
@@ -205,15 +292,26 @@ export function LoginScreen() {
               <Text style={s.heroName}>{currentHero.label}</Text>
               <Text style={s.quoteLine}>{currentTeaser.line}</Text>
               <Text style={s.quoteZh}>{currentTeaser.zh}</Text>
-              <AppleButton
-                title={playing ? '停止试听' : '试听开场语音'}
-                variant="tinted"
-                size="sm"
-                onPress={playTeaser}
-                style={{ alignSelf: 'flex-start', marginTop: 4 }}
-              />
+              <View style={s.voiceRow}>
+                <AppleButton
+                  title={playing ? '停止试听' : '试听开场语音'}
+                  variant="tinted"
+                  size="sm"
+                  onPress={playTeaser}
+                />
+                {playing && (
+                  <View style={s.voiceWave} accessible={false}>
+                    {waveBars.map((bar, idx) => (
+                      <Animated.View
+                        key={idx}
+                        style={[s.voiceWaveBar, { transform: [{ scaleY: bar }] }]}
+                      />
+                    ))}
+                  </View>
+                )}
+              </View>
             </View>
-          </View>
+          </Animated.View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.pillScroll}>
             {showcase.map(h => (
@@ -361,6 +459,9 @@ const s = StyleSheet.create({
   quoteZh: { ...typography.bodyMuted, fontSize: 12.5, lineHeight: 19 },
   voiceBtn: { alignSelf: 'flex-start', marginTop: 4, backgroundColor: colors.surfaceAccent, borderRadius: radius.pill, paddingHorizontal: 13, paddingVertical: 6 },
   voiceBtnText: { color: colors.primaryText, fontSize: 12, fontWeight: '600' },
+  voiceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  voiceWave: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 18 },
+  voiceWaveBar: { width: 3, height: 14, borderRadius: 2, backgroundColor: colors.primary },
   pillScroll: { gap: 8, paddingVertical: 2 },
   heroPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted },
   heroPillActive: { backgroundColor: colors.appleDark },

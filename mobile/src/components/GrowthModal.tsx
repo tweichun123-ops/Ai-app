@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AppleButton, SegmentedControl } from './AppleButton';
+import { MetricStrip } from './MetricStrip';
 import { errorText, sendCode } from '../services/api';
 import { useAccount } from '../services/session';
 import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
@@ -222,6 +223,13 @@ export function GrowthModalContent({
 
       {tab === 'tasks' ? (
         <>
+          <MetricStrip
+            items={[
+              { value: checkin ? `${checkin.claimedCount}/${checkin.totalDays}` : '—', label: '七日签到' },
+              { value: quests ? `${quests.completedCount}/${quests.totalCount}` : '—', label: '今日目标' },
+              { value: `${checkin?.streakFreezes ?? 0} 张`, label: '保护卡' },
+            ]}
+          />
           <View style={s.box}>
             <View style={s.rowBetween}>
               <Text style={s.heading}>七日签到</Text>
@@ -381,7 +389,7 @@ const s = StyleSheet.create({
   tabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500' },
   tabTextActive: { color: colors.ink, fontWeight: '600' },
   noticePill: { backgroundColor: colors.surfaceAccent, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 9 },
-  box: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, padding: 15, borderRadius: radius.lg, gap: 11 },
+  box: { backgroundColor: colors.surface, padding: 15, borderRadius: radius.xl, gap: 11, ...shadows.soft },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowBetween: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   countText: { color: colors.inkMuted, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },

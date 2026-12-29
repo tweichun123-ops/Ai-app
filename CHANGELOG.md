@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0] - 2026-12-28
+
+### Added
+- **Sculpted Blush-Rose Full-App Polish (`SubscriptionScreen`, `CustomizationWizardScreen`, secondary modals)**:
+  - Redesigned [`SubscriptionScreen.tsx`](mobile/src/screens/SubscriptionScreen.tsx) with a full-bleed `vipBannerImage` hero, safe-area floating frosted circular `‹` back button and `HeartPoints` pill, overlapping curved white bottom sheet (`borderTopLeftRadius`/`RightRadius: 30`), blush eyebrow pill, 3-column [`MetricStrip`](mobile/src/components/MetricStrip.tsx), borderless tonal plan cards (dusty rose-plum selected border, obsidian border for `eternal_vow`), and `AppleButton` CTAs.
+  - Upgraded [`CustomizationWizardScreen.tsx`](mobile/src/screens/CustomizationWizardScreen.tsx) with a frosted circular `‹` back button, Apple fade+rise step transitions (respecting Reduce Motion), obsidian `ChoicePill` active chips, slim `4px` dusty-rose trait progress bars in `MetricRow`, and a 4-column `MetricStrip` in the preview card.
+  - Polished [`GrowthModal.tsx`](mobile/src/components/GrowthModal.tsx) (3-column `MetricStrip` at top of `每日计划`, borderless `radius.xl` cards with soft elevation), [`ShareCardModal.tsx`](mobile/src/components/ShareCardModal.tsx) (`radius.sheet` dialog and blush-alabaster veil/badge tints), [`LifePanel.tsx`](mobile/src/components/LifePanel.tsx) (blush-alabaster stationery veil), [`GrowthDashboardPanel.tsx`](mobile/src/components/GrowthDashboardPanel.tsx), and [`Collection.tsx`](mobile/src/components/Collection.tsx) (obsidian active filter chips and blush-alabaster rarity pills).
+- **Apple Micro-Interactions**:
+  - [`LoginScreen.tsx`](mobile/src/screens/LoginScreen.tsx): Smooth card cross-fade/scale transition (`200ms` cubic ease-out, Reduce Motion aware) when switching companion or language, plus a 4-bar animated dusty-rose voice waveform alongside `停止试听`.
+  - [`WardrobeScreen.tsx`](mobile/src/screens/WardrobeScreen.tsx): Non-clipped 4-column circular lookbook swatch row when displaying up to 4 items without a reset slide, eliminating the right-edge clip at `390px`.
+  - [`ChatScreen.tsx`](mobile/src/screens/ChatScreen.tsx): Miniature 4-bar white waveform inside the dusty-rose `语音通话` action button and an iOS grabber handle + `radius.sheet` / `shadows.sheet` on the modal bottom sheet.
+
+### Changed
+- **Re-Harmonized Brand Icon (`icon.png` / `favicon.png`)**: Preserved 100% of Banana3 letterpress paper grain and debossed relief while re-tinting the sage `N` to obsidian charcoal (`#242024`), terracotta dot to dusty rose-plum (`#B55675`), and paper base to blush-alabaster (`#FAF7F8`).
+- **Unified Navigation Chevrons & Cleanup**: Replaced all remaining legacy `←` back arrows (`CustomizationWizardScreen`, `LifePanel`, `GrowthDashboardPanel`) with `‹` (`plainPress` / frosted circle) and removed unused `pressFeedback` import in `VoiceCallScreen.tsx`.
+- Bumped mobile app version in `mobile/package.json`, `mobile/package-lock.json`, and `mobile/app.json` from `0.4.0` to `0.5.0`.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

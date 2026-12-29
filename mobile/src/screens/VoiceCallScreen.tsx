@@ -22,7 +22,7 @@ import { useAccount } from '../services/session';
 import { articulation, Mouth } from '../services/articulation';
 import { listen, read } from '../services/voice';
 import { errorText } from '../services/api';
-import { applePress, colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
+import { applePress, colors, fonts, radius, shadows, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { moods, VoiceTurn } from '../types/chat';
 

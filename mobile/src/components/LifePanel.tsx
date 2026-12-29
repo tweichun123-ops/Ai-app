@@ -163,9 +163,9 @@ export function LifePanel({ growth, act, busy, playing, speak, quiet }: Props) {
                 quiet();
                 setNumber(0);
               }}
-              style={({ pressed }) => [pressed && pressFeedback, { alignSelf: 'flex-start' }]}
+              style={({ pressed }) => [pressed && plainPress, { alignSelf: 'flex-start' }]}
             >
-              <Text style={s.primaryLink}>← 返回信箱</Text>
+              <Text style={s.primaryLink}>‹ 返回信箱</Text>
             </Pressable>
           )}
           <View style={s.stationery}>
@@ -288,7 +288,7 @@ const s = StyleSheet.create({
     ...shadows.soft,
   },
   stationeryBg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
-  stationeryVeil: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(250, 247, 242, 0.78)' },
+  stationeryVeil: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(250, 247, 248, 0.78)' },
   stationeryBody: { padding: 18, gap: 12 },
   stamp: { color: colors.accentText, fontWeight: '600', fontSize: 12.5, lineHeight: 19 },
   letter: { fontFamily: fonts.serif, color: colors.ink, fontSize: 16, lineHeight: 27 },

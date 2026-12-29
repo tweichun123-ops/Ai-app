@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { errorText } from '../services/api';
 import { useAccount } from '../services/session';
-import { colors, fonts, heroNames, pressFeedback, radius, typography } from '../theme/theme';
+import { colors, fonts, heroNames, plainPress, radius, typography } from '../theme/theme';
 import { GrowthDashboard } from '../types/chat';
 
 export function GrowthDashboardPanel({ onBack }: { onBack?: () => void }) {
@@ -22,8 +22,8 @@ export function GrowthDashboardPanel({ onBack }: { onBack?: () => void }) {
   return (
     <View style={{ gap: 12 }}>
       {!!onBack && (
-        <Pressable onPress={onBack} hitSlop={6} style={({ pressed }) => [s.backBtn, pressed && pressFeedback]}>
-          <Text style={s.backText}>← 返回聊天设置</Text>
+        <Pressable onPress={onBack} hitSlop={6} style={({ pressed }) => [s.backBtn, pressed && plainPress]}>
+          <Text style={s.backText}>‹ 返回聊天设置</Text>
         </Pressable>
       )}
       {!!error && <Text style={s.error}>{error}</Text>}
