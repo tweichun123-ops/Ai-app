@@ -357,41 +357,65 @@ export function WardrobeScreen({ navigation }: Props) {
           {items.length > 0 && (
             <View style={s.swatchSection}>
               <Text style={s.swatchHeading}>快速切换单品</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.swatchRow}>
-                {items.map((item, idx) => {
-                  const thumb = outfitImages[item.itemCode];
-                  const active = idx === selectedIdx;
-                  return (
+              {items.length <= 4 && !hasWearing ? (
+                <View style={s.swatchRowGrid}>
+                  {items.map((item, idx) => {
+                    const thumb = outfitImages[item.itemCode];
+                    const active = idx === selectedIdx;
+                    return (
+                      <Pressable
+                        key={item.itemCode}
+                        accessibilityLabel={`试穿 ${item.name}`}
+                        onPress={() => syncIndex(idx, false)}
+                        style={({ pressed }) => [s.swatchItemGrid, pressed && pressFeedback]}
+                      >
+                        <View style={[s.swatchCircleGrid, active && s.swatchCircleActive]}>
+                          {!!thumb && <Image source={thumb} resizeMode="cover" accessible={false} style={s.swatchImg} />}
+                        </View>
+                        <Text style={[s.swatchLabel, active && s.swatchLabelActive]} numberOfLines={2}>
+                          {item.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.swatchRow}>
+                  {items.map((item, idx) => {
+                    const thumb = outfitImages[item.itemCode];
+                    const active = idx === selectedIdx;
+                    return (
+                      <Pressable
+                        key={item.itemCode}
+                        accessibilityLabel={`试穿 ${item.name}`}
+                        onPress={() => syncIndex(idx, false)}
+                        style={({ pressed }) => [s.swatchItem, pressed && pressFeedback]}
+                      >
+                        <View style={[s.swatchCircle, active && s.swatchCircleActive]}>
+                          {!!thumb && <Image source={thumb} resizeMode="cover" accessible={false} style={s.swatchImg} />}
+                        </View>
+                        <Text style={[s.swatchLabel, active && s.swatchLabelActive]} numberOfLines={2}>
+                          {item.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  {hasWearing && (
                     <Pressable
-                      key={item.itemCode}
-                      accessibilityLabel={`试穿 ${item.name}`}
-                      onPress={() => syncIndex(idx, false)}
+                      accessibilityLabel="预览初始造型"
+                      onPress={() => syncIndex(items.length, false)}
                       style={({ pressed }) => [s.swatchItem, pressed && pressFeedback]}
                     >
-                      <View style={[s.swatchCircle, active && s.swatchCircleActive]}>
-                        {!!thumb && <Image source={thumb} resizeMode="cover" accessible={false} style={s.swatchImg} />}
+                      <View style={[s.swatchCircle, s.swatchReset, reset && s.swatchCircleActive]}>
+                        <Text style={s.swatchResetText}>初始</Text>
                       </View>
-                      <Text style={[s.swatchLabel, active && s.swatchLabelActive]} numberOfLines={2}>
-                        {item.name}
+                      <Text style={[s.swatchLabel, reset && s.swatchLabelActive]} numberOfLines={1}>
+                        初始造型
                       </Text>
                     </Pressable>
-                  );
-                })}
-                {hasWearing && (
-                  <Pressable
-                    accessibilityLabel="预览初始造型"
-                    onPress={() => syncIndex(items.length, false)}
-                    style={({ pressed }) => [s.swatchItem, pressed && pressFeedback]}
-                  >
-                    <View style={[s.swatchCircle, s.swatchReset, reset && s.swatchCircleActive]}>
-                      <Text style={s.swatchResetText}>初始</Text>
-                    </View>
-                    <Text style={[s.swatchLabel, reset && s.swatchLabelActive]} numberOfLines={1}>
-                      初始造型
-                    </Text>
-                  </Pressable>
-                )}
-              </ScrollView>
+                  )}
+                </ScrollView>
+              )}
             </View>
           )}
 
@@ -480,8 +504,19 @@ const s = StyleSheet.create({
   resetNote: { ...typography.bodyMuted, fontSize: 13.5, lineHeight: 21 },
   swatchSection: { gap: 10, paddingTop: 2 },
   swatchHeading: { fontSize: 12, fontWeight: '600', color: colors.inkMuted, letterSpacing: 0.3 },
-  swatchRow: { gap: 8, paddingVertical: 2 },
-  swatchItem: { width: 78, alignItems: 'center', gap: 6 },
+  swatchRowGrid: { flexDirection: 'row', gap: 6, paddingVertical: 2 },
+  swatchItemGrid: { flex: 1, alignItems: 'center', gap: 6 },
+  swatchCircleGrid: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  swatchRow: { gap: 6, paddingVertical: 2 },
+  swatchItem: { width: 72, alignItems: 'center', gap: 6 },
   swatchCircle: {
     width: 62,
     height: 62,

@@ -1,6 +1,6 @@
 # Nexis 视觉与体验设计规范
 
-> **定调风格**：柔雾玫瑰白 × 雕塑浮层苹果风（Sculpted Blush-Rose Apple Editorial，v0.4.0）  
+> **定调风格**：柔雾玫瑰白 × 雕塑浮层苹果风（Sculpted Blush-Rose Apple Editorial，v0.5.0）  
 > **参考气质**：曲面浮层结构骨架（Ref 2）× 通透柔雾玫瑰白配色（Ref 1）× Apple HIG 流畅动效  
 > **目标人群**：24–40 岁都市青中年女性，重视审美洁净度、情绪分寸感与实用成长价值  
 > **Token 唯一事实源**：[`mobile/src/theme/theme.ts`](../mobile/src/theme/theme.ts)
@@ -92,7 +92,7 @@
 | 三语旅程封面 | `journey_en.jpg` / `journey_ja.jpg` / `journey_ko.jpg` | `1200×675`（16:9） | `JourneyScreen.tsx`（双人旅程顶部封面） |
 | 海报与信笺棉麻纸底 | `poster_linen.jpg` | `900×1200`（3:4） | `ShareCardModal.tsx`、`poster.ts`、`LifePanel.tsx`（30 天来信信笺）、`Collection.tsx`（手记卡面） |
 | 会员静物头图 | `vip_banner.jpg` | `1200×675`（16:9） | `SubscriptionScreen.tsx` |
-| 品牌图标与站点图标（v0.3.0 重绘） | `icon.png` / `favicon.png` | `512×512` / `64×64` | `mobile/app.json`（Banana3 棉麻纸面压纹鼠尾草绿 `N.` + 陶土圆点） |
+| 品牌图标与站点图标（v0.5.0 重调色） | `icon.png` / `favicon.png` | `512×512` / `64×64` | `mobile/app.json`（保留 Banana3 棉麻纸面压纹肌理：曜石炭黑 `N` + 烟粉玫瑰圆点 + 柔雾奶白纸底） |
 | 角色原画与职业图鉴 | `companions.jpg`（v0.3.0 重绘）/ `careers.jpg`（v0.3.1 重绘） | `1254×1254` | `Character.tsx`、`Collection.tsx`、`LifePanel.tsx`（保持 3×2 五官对齐；移除 35mm 真人肖像上的矢量闭眼遮罩） |
 | 独立透明试穿贴图、羽化头像与景深背景（v0.3.1–v0.4.0） | `wardrobe_suit/sweater/shirt/denim.png` / `head_*.png` / `backdrop_*.png` | `512×512` / `418×360` / `418×417` | `Character.tsx`（纯 `View` + `Image` 零 SVG 分层合成，预烘焙柔和下颌阴影与换装淡入） |
 
@@ -109,9 +109,14 @@
 ### 5.2 雕塑浮层组件与优雅交互规范（v0.4.0）
 
 - **零 SVG 渲染引擎**：`Character.tsx` 与 `Portrait.tsx` 完全移除 `react-native-svg`，改用原生 `View` / `Image` / `Animated.View` + `head_*.png` 羽化图层，保持全端零 SVG 依赖。
-- **指标条（[`MetricStrip.tsx`](../mobile/src/components/MetricStrip.tsx)）**：圆角浅灰玫瑰底 + 竖向细线分割 + 等宽数字，用于 `JourneyScreen`（4 列成长数据）、`WardrobeScreen` 与 `OutfitDetailScreen`（3 列单品规格）。
+- **指标条（[`MetricStrip.tsx`](../mobile/src/components/MetricStrip.tsx)）**：圆角浅灰玫瑰底 + 竖向细线分割 + 等宽数字，用于 `JourneyScreen`（4 列成长数据）、`WardrobeScreen`、`OutfitDetailScreen`、`SubscriptionScreen`、`CustomizationWizardScreen` 预览卡与 `GrowthModal`。
 - **悬浮胶囊底栏（[`SculptedDock.tsx`](../mobile/src/components/SculptedDock.tsx)）**：曜石黑浮层胶囊 + 烟粉玫瑰激活态，挂载于 `WardrobeScreen` 与 `JourneyScreen` 总览页（聊天页保留键盘输入空间不叠加底栏）。
 - **滑动试穿与语音切入**：`WardrobeScreen` 支持横向分页滑动试穿、缩放透明度插值、左右半透箭头与圆形单品缩略图联动；`VoiceCallScreen` 采用 `fade_from_bottom` 转场、弹性进出场动效（兼容减弱动态效果）、同心圆呼吸光环与 5 柱声波指示条。
+
+### 5.3 全端雕塑浮层收口与苹果微交互（v0.5.0）
+
+- **次级页面与弹窗收口**：`SubscriptionScreen` 采用全出血头图 + 悬浮毛玻璃 `‹` 与心动值胶囊 + 30px 曲面底页 + 3 列 `MetricStrip` + 无边框色阶方案卡（`eternal_vow` 使用曜石黑描边与 `premium` CTA）；`CustomizationWizardScreen` 增加毛玻璃圆形返回、200ms 淡入上移步进动画（尊重减弱动态效果）、曜石黑激活胶囊、4px 烟粉玫瑰性格进度条及 4 列 `MetricStrip` 预览卡；`GrowthModal`、`ShareCardModal`、`LifePanel`、`GrowthDashboardPanel`、`Collection` 统一柔雾奶白色阶与 `‹` 返回符号。
+- **核心微交互**：`LoginScreen` 切换搭档/语种时增加 200ms 交叉缩放过渡与 4 柱动态声波试听条；`WardrobeScreen` 在 ≤ 4 套单品且无初始项时改为等分 4 列圆形缩略图避免 390px 裁切；`ChatScreen` `语音通话` 按钮内置 4 柱白色微声波，底部弹窗补齐 iOS grabber 抓手与 `radius.sheet` / `shadows.sheet`。
 
 ---
 

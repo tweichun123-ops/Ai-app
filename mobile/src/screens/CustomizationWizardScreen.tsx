@@ -1,5 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -13,9 +16,10 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Card } from '../components/Card';
 import { GradientButton } from '../components/GradientButton';
 import { Character } from '../components/Character';
+import { MetricStrip } from '../components/MetricStrip';
 import { useAccount } from '../services/session';
 import { errorText } from '../services/api';
-import { applePress, colors, fonts, plainPress, pressFeedback, radius, typography } from '../theme/theme';
+import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { RootStackParamList } from '../types/navigation';
 import { AvatarTemplate, CustomizationProfile, defaultProfile, LanguageOption, VoiceType } from '../types/customization';
 
@@ -54,13 +58,54 @@ export function CustomizationWizardScreen({ navigation }: Props) {
   const [error, setError] = useState('');
   const [step, setStep] = useState(0);
   const [profile, setProfile] = useState<CustomizationProfile>(saved || defaultProfile);
+  const reduceMotion = useRef(false);
+  const stepOpacity = useRef(new Animated.Value(1)).current;
+  const stepLift = useRef(new Animated.Value(0)).current;
 
   const selectedTemplate = useMemo(() => templates.find((t) => t.key === profile.template) ?? templates[0], [profile.template]);
   const quickHighlight = experiments.quick_onboarding === 'treatment';
 
   useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((val) => {
+      if (active) reduceMotion.current = Boolean(val);
+    }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (val) => {
+      reduceMotion.current = Boolean(val);
+    });
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     void api.track('onboarding_step_viewed', { step, editing: Boolean(saved) });
   }, [api, step, saved]);
+
+  useEffect(() => {
+    if (reduceMotion.current) {
+      stepOpacity.setValue(1);
+      stepLift.setValue(0);
+      return;
+    }
+    stepOpacity.setValue(0.55);
+    stepLift.setValue(8);
+    Animated.parallel([
+      Animated.timing(stepOpacity, {
+        toValue: 1,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(stepLift, {
+        toValue: 0,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [step, stepOpacity, stepLift]);
 
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -99,13 +144,28 @@ export function CustomizationWizardScreen({ navigation }: Props) {
     else run(signOut);
   }
 
+  const showBackCircle = step > 0 || Boolean(saved);
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.inner}>
         <View style={styles.headerRow}>
-          <Pressable disabled={busy} style={({ pressed }) => pressed && !busy && pressFeedback} onPress={onBack}>
-            <Text style={styles.back}>{step || saved ? '← 返回' : '退出登录'}</Text>
-          </Pressable>
+          {showBackCircle ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="返回"
+              disabled={busy}
+              hitSlop={8}
+              style={({ pressed }) => [styles.backCircle, pressed && !busy && applePress]}
+              onPress={onBack}
+            >
+              <Text style={styles.backGlyph}>‹</Text>
+            </Pressable>
+          ) : (
+            <Pressable disabled={busy} hitSlop={6} style={({ pressed }) => pressed && !busy && plainPress} onPress={onBack}>
+              <Text style={styles.back}>退出登录</Text>
+            </Pressable>
+          )}
           <Text style={styles.header}>定制搭档</Text>
           <Text style={styles.progress}>{step + 1} / 5</Text>
         </View>
@@ -120,7 +180,7 @@ export function CustomizationWizardScreen({ navigation }: Props) {
           <View style={[styles.quickBar, quickHighlight && styles.quickBarHighlight]}>
             <Text style={styles.quickText}>想先直接开始？可跳过设置，之后随时调整。</Text>
             <Pressable disabled={busy} onPress={skipAndStart}
-              style={({ pressed }) => [styles.quickBtn, pressed && !busy && pressFeedback]}>
+              style={({ pressed }) => [styles.quickBtn, pressed && !busy && applePress]}>
               <Text style={styles.quickBtnText}>跳过定制 · 直接开始</Text>
             </Pressable>
           </View>
@@ -128,98 +188,100 @@ export function CustomizationWizardScreen({ navigation }: Props) {
 
         <View style={[styles.split, !wide && styles.stacked]}>
           <ScrollView key={step} keyboardShouldPersistTaps="handled" style={wide ? styles.left : undefined} contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
-            <Text style={styles.stepTitle}>{stepTitles[step]}</Text>
-            {step === 0 && (
-              <Card>
-                <Text style={styles.label}>选择主要交流语言</Text>
-                <View style={styles.rowWrap}>
-                  {languageOptions.map((opt) => (
-                    <ChoicePill
-                      key={opt.key}
-                      active={profile.language === opt.key}
-                      label={opt.label}
-                      onPress={() => setProfile((p) => ({ ...p, language: opt.key }))}
-                    />
-                  ))}
-                </View>
-              </Card>
-            )}
-
-            {step === 1 && (
-              <>
+            <Animated.View style={{ gap: 12, opacity: stepOpacity, transform: [{ translateY: stepLift }] }}>
+              <Text style={styles.stepTitle}>{stepTitles[step]}</Text>
+              {step === 0 && (
                 <Card>
-                  <Text style={styles.label}>主模板选择</Text>
+                  <Text style={styles.label}>选择主要交流语言</Text>
                   <View style={styles.rowWrap}>
-                    {templates.map((tpl) => (
+                    {languageOptions.map((opt) => (
                       <ChoicePill
-                        key={tpl.key}
-                        active={profile.template === tpl.key}
-                        label={tpl.label}
-                        onPress={() => setProfile((p) => ({ ...p, template: tpl.key }))}
+                        key={opt.key}
+                        active={profile.language === opt.key}
+                        label={opt.label}
+                        onPress={() => setProfile((p) => ({ ...p, language: opt.key }))}
                       />
                     ))}
                   </View>
                 </Card>
+              )}
+
+              {step === 1 && (
+                <>
+                  <Card>
+                    <Text style={styles.label}>主模板选择</Text>
+                    <View style={styles.rowWrap}>
+                      {templates.map((tpl) => (
+                        <ChoicePill
+                          key={tpl.key}
+                          active={profile.template === tpl.key}
+                          label={tpl.label}
+                          onPress={() => setProfile((p) => ({ ...p, template: tpl.key }))}
+                        />
+                      ))}
+                    </View>
+                  </Card>
+                  <Card>
+                    <Text style={styles.label}>轻度外观自定义</Text>
+                    <Text style={styles.subLabel}>发色</Text>
+                    <Text style={styles.hint}>发色与体型偏好将保存在搭档资料中，穿搭版型会随体型微调。</Text>
+                    <View style={styles.rowWrap}>
+                      {(['black', 'brown', 'gold'] as const).map((c) => (
+                        <ChoicePill key={c} active={profile.hairColor === c} swatch={hairSwatches[c]} label={{ black: '黑色', brown: '棕色', gold: '金色' }[c]} onPress={() => setProfile((p) => ({ ...p, hairColor: c }))} />
+                      ))}
+                    </View>
+                    <Text style={styles.subLabel}>体型</Text>
+                    <View style={styles.rowWrap}>
+                      {(['slim', 'fit', 'broad'] as const).map((b) => (
+                        <ChoicePill key={b} active={profile.bodyType === b} label={{ slim: '纤细', fit: '匀称', broad: '宽肩' }[b]} onPress={() => setProfile((p) => ({ ...p, bodyType: b }))} />
+                      ))}
+                    </View>
+                  </Card>
+                </>
+              )}
+
+              {step === 2 && (
                 <Card>
-                  <Text style={styles.label}>轻度外观自定义</Text>
-                  <Text style={styles.subLabel}>发色</Text>
-                  <Text style={styles.hint}>发色与体型偏好将保存在搭档资料中，穿搭版型会随体型微调。</Text>
-                  <View style={styles.rowWrap}>
-                    {(['black', 'brown', 'gold'] as const).map((c) => (
-                      <ChoicePill key={c} active={profile.hairColor === c} swatch={hairSwatches[c]} label={{ black: '黑色', brown: '棕色', gold: '金色' }[c]} onPress={() => setProfile((p) => ({ ...p, hairColor: c }))} />
-                    ))}
-                  </View>
-                  <Text style={styles.subLabel}>体型</Text>
-                  <View style={styles.rowWrap}>
-                    {(['slim', 'fit', 'broad'] as const).map((b) => (
-                      <ChoicePill key={b} active={profile.bodyType === b} label={{ slim: '纤细', fit: '匀称', broad: '宽肩' }[b]} onPress={() => setProfile((p) => ({ ...p, bodyType: b }))} />
-                    ))}
-                  </View>
+                  <Text style={styles.label}>性格偏好</Text>
+                  <MetricRow label="温和度" value={profile.warmth} onMinus={() => setProfile((p) => ({ ...p, warmth: Math.max(0, p.warmth - 5) }))} onPlus={() => setProfile((p) => ({ ...p, warmth: Math.min(100, p.warmth + 5) }))} />
+                  <MetricRow label="主动度" value={profile.initiative} onMinus={() => setProfile((p) => ({ ...p, initiative: Math.max(0, p.initiative - 5) }))} onPlus={() => setProfile((p) => ({ ...p, initiative: Math.min(100, p.initiative + 5) }))} />
+                  <MetricRow label="幽默感" value={profile.humor} onMinus={() => setProfile((p) => ({ ...p, humor: Math.max(0, p.humor - 5) }))} onPlus={() => setProfile((p) => ({ ...p, humor: Math.min(100, p.humor + 5) }))} />
+                  <MetricRow label="互动频率" value={profile.possessiveness} onMinus={() => setProfile((p) => ({ ...p, possessiveness: Math.max(0, p.possessiveness - 5) }))} onPlus={() => setProfile((p) => ({ ...p, possessiveness: Math.min(100, p.possessiveness + 5) }))} />
                 </Card>
-              </>
-            )}
+              )}
 
-            {step === 2 && (
-              <Card>
-                <Text style={styles.label}>性格偏好</Text>
-                <MetricRow label="温和度" value={profile.warmth} onMinus={() => setProfile((p) => ({ ...p, warmth: Math.max(0, p.warmth - 5) }))} onPlus={() => setProfile((p) => ({ ...p, warmth: Math.min(100, p.warmth + 5) }))} />
-                <MetricRow label="主动度" value={profile.initiative} onMinus={() => setProfile((p) => ({ ...p, initiative: Math.max(0, p.initiative - 5) }))} onPlus={() => setProfile((p) => ({ ...p, initiative: Math.min(100, p.initiative + 5) }))} />
-                <MetricRow label="幽默感" value={profile.humor} onMinus={() => setProfile((p) => ({ ...p, humor: Math.max(0, p.humor - 5) }))} onPlus={() => setProfile((p) => ({ ...p, humor: Math.min(100, p.humor + 5) }))} />
-                <MetricRow label="互动频率" value={profile.possessiveness} onMinus={() => setProfile((p) => ({ ...p, possessiveness: Math.max(0, p.possessiveness - 5) }))} onPlus={() => setProfile((p) => ({ ...p, possessiveness: Math.min(100, p.possessiveness + 5) }))} />
-              </Card>
-            )}
+              {step === 3 && (
+                <>
+                  <Card>
+                    <Text style={styles.label}>朗读风格（系统音色）</Text>
+                    <View style={styles.rowWrap}>
+                      {voices.map((v) => (
+                        <ChoicePill
+                          key={v.key}
+                          active={profile.voice === v.key}
+                          label={v.label}
+                          onPress={() => setProfile((p) => ({ ...p, voice: v.key }))}
+                        />
+                      ))}
+                    </View>
+                  </Card>
+                  <Card>
+                    <Text style={styles.label}>专属称呼</Text>
+                    <TextInput maxLength={24} value={profile.nickname} onChangeText={(text) => setProfile((p) => ({ ...p, nickname: text }))} style={styles.input} placeholder="例如：你的名字或常用昵称" placeholderTextColor={colors.inkMuted} />
+                  </Card>
+                </>
+              )}
 
-            {step === 3 && (
-              <>
-                <Card>
-                  <Text style={styles.label}>朗读风格（系统音色）</Text>
-                  <View style={styles.rowWrap}>
-                    {voices.map((v) => (
-                      <ChoicePill
-                        key={v.key}
-                        active={profile.voice === v.key}
-                        label={v.label}
-                        onPress={() => setProfile((p) => ({ ...p, voice: v.key }))}
-                      />
-                    ))}
-                  </View>
+              {step === 4 && (
+                <Card tone="accent">
+                  <Text style={styles.label}>确认搭档设置</Text>
+                  <Text style={styles.desc}>搭档已准备就绪，保存后即可开始对话，随时可在衣橱与设置中调整。</Text>
                 </Card>
-                <Card>
-                  <Text style={styles.label}>专属称呼</Text>
-                  <TextInput maxLength={24} value={profile.nickname} onChangeText={(text) => setProfile((p) => ({ ...p, nickname: text }))} style={styles.input} placeholder="例如：你的名字或常用昵称" placeholderTextColor={colors.inkMuted} />
-                </Card>
-              </>
-            )}
+              )}
 
-            {step === 4 && (
-              <Card tone="accent">
-                <Text style={styles.label}>确认搭档设置</Text>
-                <Text style={styles.desc}>搭档已准备就绪，保存后即可开始对话，随时可在衣橱与设置中调整。</Text>
-              </Card>
-            )}
-
-            {!!error && <Text style={{ color: colors.danger, fontSize: 13 }}>{error}</Text>}
-            <GradientButton disabled={busy} title={busy ? '请稍候…' : step < 4 ? '下一步' : saved ? '保存调整' : '保存并开始聊天'} onPress={onNext} />
+              {!!error && <Text style={{ color: colors.danger, fontSize: 13 }}>{error}</Text>}
+              <GradientButton disabled={busy} title={busy ? '请稍候…' : step < 4 ? '下一步' : saved ? '保存调整' : '保存并开始聊天'} onPress={onNext} />
+            </Animated.View>
           </ScrollView>
 
           <ScrollView style={wide ? styles.right : undefined} contentContainerStyle={{ paddingBottom: 24 }}>
@@ -227,10 +289,17 @@ export function CustomizationWizardScreen({ navigation }: Props) {
               <Text style={styles.previewTitle}>形象预览</Text>
               <View style={styles.previewImage}><Character profile={profile} /></View>
               <Text style={styles.previewName}>{selectedTemplate.label}</Text>
-              <Text style={styles.previewMeta}>{languageOptions.find(o => o.key === profile.language)?.label} · {voices.find(o => o.key === profile.voice)?.label}</Text>
-              <Text style={styles.previewMeta}>温和 {profile.warmth} · 主动 {profile.initiative}</Text>
-              <Text style={styles.previewMeta}>幽默 {profile.humor} · 互动频率 {profile.possessiveness}</Text>
-              <Text style={styles.previewMeta}>称呼：{profile.nickname}</Text>
+              <Text style={styles.previewMeta}>{languageOptions.find(o => o.key === profile.language)?.label} · {voices.find(o => o.key === profile.voice)?.label} · 称呼：{profile.nickname}</Text>
+              <View style={{ marginTop: 6 }}>
+                <MetricStrip
+                  items={[
+                    { value: profile.warmth, label: '温和' },
+                    { value: profile.initiative, label: '主动' },
+                    { value: profile.humor, label: '幽默' },
+                    { value: profile.possessiveness, label: '互动' },
+                  ]}
+                />
+              </View>
             </Card>
           </ScrollView>
         </View>
@@ -251,7 +320,12 @@ function ChoicePill({ label, active, swatch, onPress }: { label: string; active:
 function MetricRow({ label, value, onMinus, onPlus }: { label: string; value: number; onMinus: () => void; onPlus: () => void }) {
   return (
     <View style={styles.metricRow}>
-      <Text style={styles.metricLabel}>{label}</Text>
+      <View style={styles.metricInfo}>
+        <Text style={styles.metricLabel}>{label}</Text>
+        <View style={styles.metricBarTrack}>
+          <View style={[styles.metricBarFill, { width: `${Math.max(0, Math.min(100, value))}%` }]} />
+        </View>
+      </View>
       <View style={styles.metricControls}>
         <Pressable onPress={onMinus} style={({ pressed }) => [styles.metricBtn, pressed && applePress]}>
           <Text style={styles.metricBtnText}>−</Text>
@@ -269,6 +343,16 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   inner: { flex: 1, paddingTop: 20, width: '100%', maxWidth: 840, alignSelf: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10 },
+  backCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.soft,
+  },
+  backGlyph: { fontSize: 22, lineHeight: 24, color: colors.ink, marginTop: -2, fontWeight: '400' },
   back: { color: colors.primaryText, fontSize: 14, fontWeight: '500' },
   header: { fontFamily: fonts.serif, color: colors.ink, fontSize: 19, fontWeight: '600' },
   progress: { color: colors.inkMuted, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
@@ -307,20 +391,23 @@ const styles = StyleSheet.create({
   hint: { ...typography.caption, marginBottom: 6 },
   desc: { ...typography.bodyMuted, fontSize: 14, lineHeight: 21 },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: radius.pill, backgroundColor: colors.fillGray, paddingHorizontal: 14, paddingVertical: 8 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, paddingHorizontal: 14, paddingVertical: 8 },
   swatchDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(31, 28, 26, 0.14)' },
-  pillActive: { backgroundColor: colors.primary },
+  pillActive: { backgroundColor: colors.appleDark },
   pillText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500', letterSpacing: -0.1 },
   pillTextActive: { color: colors.inkInverse, fontWeight: '600' },
   input: { height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderStrong, color: colors.ink, paddingHorizontal: 12 },
-  metricRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
-  metricLabel: { color: colors.ink, fontSize: 14 },
+  metricRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14, paddingVertical: 10, borderTopWidth: 1, borderColor: colors.border },
+  metricInfo: { flex: 1, gap: 6 },
+  metricLabel: { color: colors.ink, fontSize: 14, fontWeight: '500' },
+  metricBarTrack: { height: 4, borderRadius: 2, backgroundColor: colors.surfaceMuted, overflow: 'hidden' },
+  metricBarFill: { height: 4, borderRadius: 2, backgroundColor: colors.primary },
   metricControls: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   metricBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fillGray },
   metricBtnText: { color: colors.ink, fontSize: 17, fontWeight: '500' },
   metricValue: { color: colors.primaryText, fontWeight: '600', minWidth: 30, textAlign: 'center', fontVariant: ['tabular-nums'] },
   previewTitle: { color: colors.ink, fontWeight: '600', marginBottom: 8 },
   previewImage: { width: '100%', aspectRatio: 240 / 312, overflow: 'hidden', borderRadius: radius.md, marginBottom: 10, backgroundColor: colors.portraitBg },
-  previewName: { fontFamily: fonts.serif, color: colors.ink, fontSize: 17, fontWeight: '600', marginBottom: 6 },
+  previewName: { fontFamily: fonts.serif, color: colors.ink, fontSize: 17, fontWeight: '600', marginBottom: 4 },
   previewMeta: { color: colors.inkSecondary, fontSize: 12, marginBottom: 4 },
 });
