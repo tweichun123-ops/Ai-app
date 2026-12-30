@@ -383,11 +383,6 @@ export function GrowthModalContent({
 }
 
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: 4 },
-  tab: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: radius.sm },
-  tabActive: { backgroundColor: colors.surface, ...shadows.soft },
-  tabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '500' },
-  tabTextActive: { color: colors.ink, fontWeight: '600' },
   noticePill: { backgroundColor: colors.surfaceAccent, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 9 },
   box: { backgroundColor: colors.surface, padding: 15, borderRadius: radius.xl, gap: 11, ...shadows.soft },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -415,12 +410,4 @@ const s = StyleSheet.create({
   mint: { color: colors.primaryText, fontSize: 13, fontWeight: '500', lineHeight: 19 },
   error: { color: colors.danger, fontSize: 13, lineHeight: 19 },
   input: { backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.borderStrong, color: colors.ink, borderRadius: radius.sm, paddingHorizontal: 12, height: 42 },
-  btnPrimary: { backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 11, alignItems: 'center' },
-  btnPrimaryPressed: { backgroundColor: colors.primaryPressed },
-  btnText: { color: colors.inkInverse, fontWeight: '600', fontSize: 14 },
-  btnSecondary: { backgroundColor: colors.surfaceMuted, borderRadius: radius.sm, paddingHorizontal: 12, height: 38, justifyContent: 'center' },
-  btnSecText: { color: colors.ink, fontWeight: '600', fontSize: 12 },
-  weeklyBtn: { backgroundColor: colors.surfaceAccent, borderRadius: radius.md, paddingVertical: 12, alignItems: 'center' },
-  weeklyBtnText: { color: colors.primaryText, fontWeight: '600', fontSize: 14 },
-  dim: { opacity: 0.45 },
 });

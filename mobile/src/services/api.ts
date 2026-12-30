@@ -67,9 +67,24 @@ async function request<T>(path: string, body?: object, token?: string): Promise<
       body: body && JSON.stringify(body),
       signal: controller.signal,
     });
-    const result = await response.json();
-    if (!response.ok) throw new ApiError(result.message, response.status, result.data?.retryAfterSec, result.data);
-    return result.data;
+    const raw = await response.text();
+    let result: { message?: string; data?: T & { retryAfterSec?: number } } = {};
+    if (raw) {
+      try {
+        result = JSON.parse(raw) as typeof result;
+      } catch {
+        result = {};
+      }
+    }
+    if (!response.ok) {
+      throw new ApiError(
+        result.message || `请求失败（${response.status}）`,
+        response.status,
+        result.data?.retryAfterSec,
+        result.data as Record<string, unknown> | undefined,
+      );
+    }
+    return result.data as T;
   } finally {
     clearTimeout(timer);
   }
@@ -218,6 +233,12 @@ export function userApi(
       call<{ quests: import('../types/chat').DailyQuestsStatus; hearts: number; reward: number }>('growth/quests/claim', {}),
     buyStreakFreeze: () =>
       call<{ streakFreezes: number; hearts: number; cost: number }>('growth/streak-freeze/buy', {}),
+    mutualEchoes: (lang?: string) =>
+      call<{ echoes: import('../types/chat').CommunityEcho[] }>(
+        lang && lang !== 'all' ? `mutual/echoes?lang=${encodeURIComponent(lang)}` : 'mutual/echoes',
+      ),
+    resonateEcho: (echoId: string) =>
+      call<{ echoId: string; resonates: number; resonatedByMe: boolean; added: boolean }>('mutual/echoes/resonate', { echoId }),
     logout: () => call('logout', {}),
   };
 }

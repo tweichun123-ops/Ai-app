@@ -98,7 +98,7 @@ const s = StyleSheet.create({
   note: { ...typography.bodyMuted },
   row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   slot: { paddingVertical: 8, paddingHorizontal: 15, borderRadius: radius.pill, backgroundColor: colors.fillGray },
-  chosen: { backgroundColor: colors.primary },
+  chosen: { backgroundColor: colors.appleDark },
   time: { color: colors.ink, fontWeight: '600', fontSize: 13, fontVariant: ['tabular-nums'], letterSpacing: -0.1 },
   timeChosen: { color: colors.inkInverse },
   link: { color: colors.primaryText, fontWeight: '600', fontSize: 13, paddingVertical: 6 },

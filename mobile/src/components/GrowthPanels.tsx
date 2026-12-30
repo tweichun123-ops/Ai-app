@@ -2,8 +2,9 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SegmentedControl } from './AppleButton';
+import { MetricStrip } from './MetricStrip';
 import type { DateScene, Growth, StoryAction, SceneKey, Trip } from '../types/chat';
-import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
+import { colors, fonts, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Scenery } from './Scenery';
 
 const tabs = ['他的成长', '双人旅程', '外语进度', '专属约会'] as const;
@@ -35,17 +36,18 @@ export function StudyPanel({ growth, trips, start, onWeeklyShare }: {
   onWeeklyShare?: () => void;
 }) {
   const { rows, reviewCount, day } = growth;
-  const stats = [
+  const stats: [string, number][] = [
     ['今日练过', rows.filter(r => r.last === day).length],
     ['待复习', rows.filter(r => r.ready || r.retry).length],
     ['复习完成', rows.filter(r => r.reviews === reviewCount).length],
   ];
   return <>
-    <View style={s.row}>
-      {stats.map(([title, n]) => <View key={title} style={s.stat}>
-        <Text style={s.statNum}>{n} 句</Text><Text style={s.small}>{title}</Text>
-      </View>)}
-    </View>
+    <MetricStrip
+      items={stats.map(([title, n]) => ({
+        value: `${n} 句`,
+        label: title,
+      }))}
+    />
     <View style={s.row}>
       <Text style={[s.small, s.flex]}>首次通过后在第 1、3、7 天复习，晚练顺延，提前练习不计轮次。</Text>
       {!!onWeeklyShare && (
@@ -160,13 +162,6 @@ const s = StyleSheet.create({
   line: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.border },
   open: { backgroundColor: colors.accent },
   saved: { backgroundColor: colors.primary },
-  tabs: { flexDirection: 'row', backgroundColor: colors.surfaceMuted, padding: 4, borderRadius: radius.md },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.sm },
-  current: { backgroundColor: colors.surface, ...shadows.soft },
-  label: { fontWeight: '500', color: colors.inkSecondary, fontSize: 13 },
-  selected: { color: colors.ink, fontWeight: '600' },
-  stat: { flex: 1, alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingVertical: 12, borderRadius: radius.md, gap: 4 },
-  statNum: { fontFamily: fonts.serif, fontSize: 19, lineHeight: 25, color: colors.ink, fontWeight: '600', fontVariant: ['tabular-nums'] },
   box: { padding: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, gap: 10 },
   cardTitle: { fontFamily: fonts.serif, fontSize: 16, lineHeight: 23, color: colors.ink, fontWeight: '600' },
   skill: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 },

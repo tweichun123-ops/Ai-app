@@ -7,6 +7,7 @@ import threading
 
 import activity
 import album
+import bond
 import career
 import coach
 import companion
@@ -20,6 +21,7 @@ STAGES = [(0, "初识"), (10, "熟悉"), (30, "默契"), (80, "知心"), (180, "
 LIMIT = 30
 MAX_TURNS = 40
 MAX_NOTES = 20
+FOREIGN_SCRIPT_RE = re.compile(r"[A-Za-z]{2,}|[\u3040-\u30ff]{2,}|[\uac00-\ud7af]{2,}")
 
 
 def today(offset_minutes=480):
@@ -37,7 +39,7 @@ def progress(state, text=None):
         normalized = re.sub(r"[\W_]+", "", text.casefold())
         key = hashlib.sha256(normalized.encode()).hexdigest()
         if len(normalized) >= 2 and key not in state["seen"]:
-            gain = min(2 + int(bool(re.search("[A-Za-z]{2,}", text))), LIMIT - state["earned"])
+            gain = min(2 + int(bool(FOREIGN_SCRIPT_RE.search(text))), LIMIT - state["earned"])
             state["seen"].append(key)
             state["earned"] += gain
             state["points"] += gain
@@ -129,6 +131,7 @@ def send(state, persona, body, user_id=None):
         index = len(record["letters"]) - 1
         tone += " · 最近一封信 " + life.STORIES[life.route(persona)][1][index]
         tone += " · 对方选择的回信 " + life.DIALOGUE[index][2 * last["option"]]
+    tone += bond.context_hint(state, persona)
     recent = messages[state["contextStart"]:][-8:]
     notes = relevant_notes(state["memories"], text)
     mood = companion.detect(text) if state["prefs"]["mood"] else None
@@ -143,16 +146,16 @@ def send(state, persona, body, user_id=None):
         del messages[1:3]
         state["contextStart"] = max(1, state["contextStart"] - 2)
     state.pop("welcome", None)
-    bond = progress(state, text)
-    if bond["label"] != stage:
-        companion.add_event(state, dict(id=f"level-{bond['level']}", at=now_iso(), kind="level",
-                                        level=bond["level"], text=bond["label"]))
+    bond_info = progress(state, text)
+    if bond_info["label"] != stage:
+        companion.add_event(state, dict(id=f"level-{bond_info['level']}", at=now_iso(), kind="level",
+                                        level=bond_info["level"], text=bond_info["label"]))
     if user_id:
         if not state.get("firstMessageTracked"):
             state["firstMessageTracked"] = True
             analytics.track("first_chat_message", user_id=user_id, props={"lang": persona.language, "engine": engine})
         analytics.track("chat_message_sent", user_id=user_id, props={"lang": persona.language, "engine": engine})
-    return user, assistant, bond["gain"]
+    return user, assistant, bond_info["gain"]
 
 
 # Serialize read/modify/write operations on a user's chat without holding

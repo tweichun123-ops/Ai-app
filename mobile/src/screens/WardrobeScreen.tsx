@@ -58,6 +58,8 @@ export function WardrobeScreen({ navigation }: Props) {
   const settleTimer = useRef<ReturnType<typeof setTimeout>>();
 
   const cardWidth = Math.max(240, Math.min(stageWidth, 360));
+  const cardWidthRef = useRef(cardWidth);
+  cardWidthRef.current = cardWidth;
   const hasWearing = useMemo(() => items.some(item => item.isWearing), [items]);
   const slides: Slide[] = useMemo(() => {
     const list: Slide[] = items.map(item => ({ key: item.itemCode, label: item.name, outfit: item }));
@@ -82,10 +84,11 @@ export function WardrobeScreen({ navigation }: Props) {
       setHeartsBalance(balance);
       setVipActive(vip);
       const initialIdx = Math.max(0, rows.findIndex(item => item.isWearing));
+      const w = cardWidthRef.current;
       setSelectedIdx(initialIdx);
-      scrollX.setValue(initialIdx * cardWidth);
+      scrollX.setValue(initialIdx * w);
       requestAnimationFrame(() => {
-        pagerRef.current?.scrollTo({ x: initialIdx * cardWidth, animated: false });
+        pagerRef.current?.scrollTo({ x: initialIdx * w, animated: false });
       });
       if (!rows.length) setError('该分类暂无可用服装');
     }).catch(e => {
@@ -94,7 +97,7 @@ export function WardrobeScreen({ navigation }: Props) {
       if (active) setBusy(false);
     });
     return () => { active = false; };
-  }, [api, tab, reload, setHeartsBalance, setVipActive, cardWidth, scrollX]));
+  }, [api, tab, reload, setHeartsBalance, setVipActive, scrollX]));
 
   useEffect(() => () => clearTimeout(settleTimer.current), []);
 

@@ -5,8 +5,90 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import threading
 
 from models import AIAppearanceConfig, AICompanionPersona, AIPersonalityConfig, LoginSession, User
+
+_SCHEMA_LOCK = threading.Lock()
+_INITIALIZED_DBS: dict[str, int] = {}
+
+_SCHEMA_SQL = (
+    """CREATE TABLE IF NOT EXISTS accounts (
+        phone TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, created_at TEXT,
+        persona TEXT, worn TEXT, chat TEXT)""",
+    """CREATE TABLE IF NOT EXISTS deliveries (
+        user_id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, hour INTEGER NOT NULL,
+        offset INTEGER NOT NULL, day TEXT NOT NULL DEFAULT '', ticket TEXT, sent_at REAL)""",
+    """CREATE TABLE IF NOT EXISTS sessions (
+        session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+        access_token TEXT UNIQUE NOT NULL, refresh_token TEXT UNIQUE NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL, expires_at TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS idx_sessions_access ON sessions(access_token)",
+    """CREATE TABLE IF NOT EXISTS growth_events (
+        event_id TEXT PRIMARY KEY, user_id TEXT, anonymous_id TEXT,
+        event_name TEXT NOT NULL, props TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS idx_growth_events_name_time ON growth_events(event_name, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_growth_events_user_time ON growth_events(user_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_growth_events_anon ON growth_events(anonymous_id, created_at)",
+    """CREATE TABLE IF NOT EXISTS attribution_links (
+        anonymous_id TEXT PRIMARY KEY, user_id TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS wallets (
+        user_id TEXT PRIMARY KEY, hearts INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS heart_ledger (
+        entry_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, delta INTEGER NOT NULL,
+        reason TEXT NOT NULL, ref_id TEXT, created_at TEXT NOT NULL)""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS idx_heart_ledger_dedup
+        ON heart_ledger(user_id, reason, ref_id) WHERE ref_id IS NOT NULL""",
+    """CREATE TABLE IF NOT EXISTS owned_outfits (
+        user_id TEXT NOT NULL, item_code TEXT NOT NULL, unlocked_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, item_code))""",
+    """CREATE TABLE IF NOT EXISTS subscriptions (
+        user_id TEXT PRIMARY KEY, plan_code TEXT NOT NULL, status TEXT NOT NULL,
+        billing_cycle TEXT NOT NULL, trial_used INTEGER NOT NULL DEFAULT 0,
+        started_at TEXT NOT NULL, expires_at TEXT, updated_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS referrals (
+        user_id TEXT PRIMARY KEY, invite_code TEXT UNIQUE NOT NULL,
+        referred_by TEXT, redeemed_at TEXT, created_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS inventory (
+        user_id TEXT PRIMARY KEY, streak_freezes INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS checkin_stamps (
+        user_id TEXT NOT NULL, day TEXT NOT NULL, stamp_index INTEGER NOT NULL,
+        reward_desc TEXT NOT NULL, claimed_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, day))""",
+    """CREATE TABLE IF NOT EXISTS community_echoes (
+        echo_id TEXT PRIMARY KEY, user_id TEXT, lang TEXT NOT NULL,
+        hero_code TEXT NOT NULL, tag TEXT NOT NULL, text TEXT NOT NULL,
+        resonates INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS idx_community_echoes_time ON community_echoes(created_at DESC)",
+    """CREATE TABLE IF NOT EXISTS echo_resonances (
+        echo_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at TEXT NOT NULL,
+        PRIMARY KEY(echo_id, user_id))""",
+)
+
+
+def _ensure_schema(db: sqlite3.Connection, path: Path) -> None:
+    resolved = str(path.resolve())
+    try:
+        inode = os.stat(resolved).st_ino
+    except OSError:
+        inode = -1
+    if _INITIALIZED_DBS.get(resolved) == inode:
+        return
+    with _SCHEMA_LOCK:
+        try:
+            inode = os.stat(resolved).st_ino
+        except OSError:
+            inode = -1
+        if _INITIALIZED_DBS.get(resolved) == inode:
+            return
+        db.execute("PRAGMA journal_mode=WAL")
+        with db:
+            for statement in _SCHEMA_SQL:
+                db.execute(statement)
+        _INITIALIZED_DBS[resolved] = inode
 
 
 def _hydrate_user(row) -> tuple[User, str | None]:
@@ -50,59 +132,15 @@ def database():
     if _active.get() is not None:
         yield _active.get()
         return
-    path = Path(os.environ.get("NEXIS_DB") or Path(__file__).parent / ".data" / "nexis.sqlite3")
+    raw_path = os.environ.get("NEXIS_DB") or os.environ.get("NEXIS_DB_PATH")
+    path = Path(raw_path) if raw_path else Path(__file__).parent / ".data" / "nexis.sqlite3"
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=10.0)
     try:
-        db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA busy_timeout=5000")
         db.execute("PRAGMA synchronous=NORMAL")
+        _ensure_schema(db, path)
         with db:
-            db.execute("""CREATE TABLE IF NOT EXISTS accounts (
-                phone TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, created_at TEXT,
-                persona TEXT, worn TEXT, chat TEXT)""")
-            db.execute("""CREATE TABLE IF NOT EXISTS deliveries (
-                user_id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, hour INTEGER NOT NULL,
-                offset INTEGER NOT NULL, day TEXT NOT NULL DEFAULT '', ticket TEXT, sent_at REAL)""")
-            db.execute("""CREATE TABLE IF NOT EXISTS sessions (
-                session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
-                access_token TEXT UNIQUE NOT NULL, refresh_token TEXT UNIQUE NOT NULL,
-                status TEXT NOT NULL DEFAULT 'active',
-                created_at TEXT NOT NULL, expires_at TEXT NOT NULL)""")
-            db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_access ON sessions(access_token)")
-            db.execute("""CREATE TABLE IF NOT EXISTS growth_events (
-                event_id TEXT PRIMARY KEY, user_id TEXT, anonymous_id TEXT,
-                event_name TEXT NOT NULL, props TEXT NOT NULL DEFAULT '{}',
-                created_at TEXT NOT NULL)""")
-            db.execute("CREATE INDEX IF NOT EXISTS idx_growth_events_name_time ON growth_events(event_name, created_at)")
-            db.execute("CREATE INDEX IF NOT EXISTS idx_growth_events_user_time ON growth_events(user_id, created_at)")
-            db.execute("CREATE INDEX IF NOT EXISTS idx_growth_events_anon ON growth_events(anonymous_id, created_at)")
-            db.execute("""CREATE TABLE IF NOT EXISTS attribution_links (
-                anonymous_id TEXT PRIMARY KEY, user_id TEXT NOT NULL)""")
-            db.execute("""CREATE TABLE IF NOT EXISTS wallets (
-                user_id TEXT PRIMARY KEY, hearts INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)""")
-            db.execute("""CREATE TABLE IF NOT EXISTS heart_ledger (
-                entry_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, delta INTEGER NOT NULL,
-                reason TEXT NOT NULL, ref_id TEXT, created_at TEXT NOT NULL)""")
-            db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_heart_ledger_dedup
-                ON heart_ledger(user_id, reason, ref_id) WHERE ref_id IS NOT NULL""")
-            db.execute("""CREATE TABLE IF NOT EXISTS owned_outfits (
-                user_id TEXT NOT NULL, item_code TEXT NOT NULL, unlocked_at TEXT NOT NULL,
-                PRIMARY KEY(user_id, item_code))""")
-            db.execute("""CREATE TABLE IF NOT EXISTS subscriptions (
-                user_id TEXT PRIMARY KEY, plan_code TEXT NOT NULL, status TEXT NOT NULL,
-                billing_cycle TEXT NOT NULL, trial_used INTEGER NOT NULL DEFAULT 0,
-                started_at TEXT NOT NULL, expires_at TEXT, updated_at TEXT NOT NULL)""")
-            db.execute("""CREATE TABLE IF NOT EXISTS referrals (
-                user_id TEXT PRIMARY KEY, invite_code TEXT UNIQUE NOT NULL,
-                referred_by TEXT, redeemed_at TEXT, created_at TEXT NOT NULL)""")
-            db.execute("""CREATE TABLE IF NOT EXISTS inventory (
-                user_id TEXT PRIMARY KEY, streak_freezes INTEGER NOT NULL DEFAULT 0,
-                updated_at TEXT NOT NULL)""")
-            db.execute("""CREATE TABLE IF NOT EXISTS checkin_stamps (
-                user_id TEXT NOT NULL, day TEXT NOT NULL, stamp_index INTEGER NOT NULL,
-                reward_desc TEXT NOT NULL, claimed_at TEXT NOT NULL,
-                PRIMARY KEY(user_id, day))""")
             yield db
     finally:
         db.close()

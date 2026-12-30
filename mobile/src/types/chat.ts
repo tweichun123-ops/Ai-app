@@ -48,7 +48,7 @@ export type ChatAction = 'start' | 'messages' | 'remember' | 'forget' | 'clear' 
 export const moods = { happy: '开心', tired: '疲惫', anxious: '紧张', sad: '低落', angry: '生气' };
 export type Mood = keyof typeof moods;
 export type Moment = {
-  id: string; at: string; kind: 'secret' | 'serial' | 'career' | 'relationship' | 'first' | 'hero' | 'date' | 'trip' | 'level' | 'call' | 'pin' | 'note';
+  id: string; at: string; kind: 'mutual' | 'secret' | 'serial' | 'career' | 'relationship' | 'first' | 'hero' | 'date' | 'trip' | 'level' | 'call' | 'pin' | 'note';
   text?: string; reply?: string; level?: number; seconds?: number; turns?: number;
 };
 export type VoiceTurn = {
@@ -76,7 +76,9 @@ export type StoryAction =
   | { action: 'accept' }
   | { action: 'accompany'; day: string; option: number }
   | { action: 'theme'; scene: SceneKey | null }
-  | { action: 'choose'; scene: SceneKey; stage: number; option: number; path?: number };
+  | { action: 'choose'; scene: SceneKey; stage: number; option: number; path?: number }
+  | { action: 'mutual_pledge'; ritualKey: string; focus?: string }
+  | { action: 'mutual_checkin'; day: string; note: string; shareToSquare?: boolean };
 export type GrowthAction =
   | { trip: string; step: number; text: string; language?: 'en-US' | 'ja-JP' | 'ko-KR'; offsetMinutes?: number }
   | { language: 'en-US' | 'ja-JP' | 'ko-KR'; offsetMinutes?: number }
@@ -101,9 +103,56 @@ export type Life = {
   secrets: { hint: string; event: string | null; at: string | null }[];
   ending: string | null;
 };
+export type MutualEchoEntry = {
+  id: string;
+  day: string;
+  at: string;
+  ritualKey: string;
+  ritualTitle: string;
+  cycle: number;
+  rolledOver: boolean;
+  note: string;
+  echoText: string;
+  echoLine: string;
+  lang: 'en-US' | 'ja-JP' | 'ko-KR';
+  shared: boolean;
+};
+export type MutualBond = {
+  season: string;
+  userGrowth: { expression: number; consistency: number; resonance: number };
+  companionShift: { climate: string; cycle: number; completedCycles: number; mirrorNote: string };
+  activeRitual: {
+    key: string;
+    title: string;
+    subtitle: string;
+    prompt: string;
+    focus: string;
+    cycle: number;
+    progress: number;
+    target: number;
+    doneToday: boolean;
+    lastEcho: MutualEchoEntry | null;
+  };
+  catalog: { key: string; title: string; subtitle: string; prompt: string; tag: string }[];
+  totalCheckins: number;
+  completedCycles: number;
+  resonancesGiven: number;
+};
+export type CommunityEcho = {
+  echoId: string;
+  lang: 'en-US' | 'ja-JP' | 'ko-KR';
+  heroCode: string;
+  tag: string;
+  text: string;
+  resonates: number;
+  resonatedByMe: boolean;
+  createdAt: string;
+  isMine: boolean;
+};
 export type Growth = {
   life: Life;
   relationship: Relationship; career: Career; cards: Keepsake[];
+  mutual?: MutualBond;
   hero: Hero;
   stage: string; goal: string; finished: number; visited: number; dates: DateScene[];
   day: string; rows: SkillRow[]; scene: SceneKey | null; reviewCount: number;

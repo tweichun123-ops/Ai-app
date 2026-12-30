@@ -2,6 +2,7 @@
 from datetime import date, timedelta
 
 import album
+import bond
 import career
 import hero
 import journey
@@ -170,6 +171,7 @@ def ending(key, saved):
 
 def moments(state, persona):
     record = hero.current(state, persona)
+    yield from bond.moments(record, persona)
     yield from life.moments(record, persona)
     yield from album.moments(record, persona)
     yield from hero.moments(record, persona)
@@ -181,7 +183,7 @@ def moments(state, persona):
                        text=DATES[key]["name"] + " · " + title + "\n" + note)
 
 
-def overview(state, persona, day, pacing_guard=False, language=None):
+def overview(state, persona, day, pacing_guard=False, language=None, user_id=None):
     supported_langs = ("en-US", "ja-JP", "ko-KR")
     active_lang = language if language in supported_langs else (persona.language if persona.language in supported_langs else "en-US")
     rows = learning(state, day, language=active_lang)
@@ -236,6 +238,7 @@ def overview(state, persona, day, pacing_guard=False, language=None):
                 life=life.view(record, persona, day),
                 career=career.view(record, persona), relationship=album.relationship(record),
                 cards=album.cards(record, persona, scenes),
+                mutual=bond.view(user_id, state, persona, day),
                 reviewCount=len(INTERVALS), language=active_lang,
                 languagesSummary=languages_summary(state, day))
 
@@ -281,7 +284,7 @@ def handle(state, persona, body, day, user_id=None):
     pacing_guard = bool(user_id and analytics.variant(user_id, "date_pacing_guard") == "treatment")
     result = {}
     action = body.get("action", "practice")
-    if action in ("choose", "theme", "accompany", "career", "accept", "favorite", "letter"):
+    if action in ("choose", "theme", "accompany", "career", "accept", "favorite", "letter", "mutual_pledge", "mutual_checkin"):
         if body.get("hero") != persona.avatar_code:
             raise ValueError("搭档已变更，请重新打开旅程")
         record = hero.profile(state, persona)
@@ -290,6 +293,10 @@ def handle(state, persona, body, day, user_id=None):
                 raise ValueError("请重新打开旅程")
             life.reply(record, body, day)
             state.pop("welcome", None)
+        elif action == "mutual_pledge":
+            bond.pledge(state, persona, body, day)
+        elif action == "mutual_checkin":
+            result = {"mutualEntry": bond.checkin(user_id, state, persona, body, day)}
         elif action == "career":
             previous = len(record.get("career", []))
             career.play(record, body)
@@ -298,7 +305,7 @@ def handle(state, persona, body, day, user_id=None):
         elif action == "accept":
             album.accept(record)
         elif action == "favorite":
-            album.favorite(record, body, overview(state, persona, day, pacing_guard=pacing_guard, language=active_lang)["cards"])
+            album.favorite(record, body, overview(state, persona, day, pacing_guard=pacing_guard, language=active_lang, user_id=user_id)["cards"])
         elif action == "accompany":
             was_done = record.get("day") == day
             hero.validate_accompaniment(body, day)
@@ -348,5 +355,5 @@ def handle(state, persona, body, day, user_id=None):
     return dict(
         exercise=result,
         trips=list(journey.catalog(state, language=active_lang)),
-        growth=overview(state, persona, day, pacing_guard=pacing_guard, language=active_lang),
+        growth=overview(state, persona, day, pacing_guard=pacing_guard, language=active_lang, user_id=user_id),
     )

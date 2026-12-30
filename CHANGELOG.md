@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.0] - 2026-12-29
+
+### Added
+- **Long-Term Bidirectional Nurturing & Non-Linear Living World v1 (`docs/bidirectional-nurturing-architecture.md`)**:
+  - Added [`backend/bond.py`](backend/bond.py) with 3 infinite repeating ritual tracks (`lang_spark`, `slow_life`, `growth_sprint`, 3 check-ins per cycle with rollover and `+15` daily / `+25` cycle awards), 3-axis user growth telemetry (`表达力` / `陪伴节奏` / `共鸣度`), dynamic companion climate (`松弛同频` / `并肩推进` / `温柔倾听` / `默契共振` + live `mirrorNote` injected into chat context), and 6 non-PII `SEED_ECHOES` (2 EN / 2 JA / 2 KO).
+  - Added `community_echoes` and `echo_resonances` tables in [`backend/storage.py`](backend/storage.py), `GET /api/mutual/echoes` and `POST /api/mutual/echoes/resonate` routes in [`backend/demo_server.py`](backend/demo_server.py) (with `\d{7,}` → `***` scrubbing on opt-in anonymous square shares), and `mutual_ritual_completed` retention tracking in [`backend/analytics.py`](backend/analytics.py).
+  - Added zero-SVG [`MutualBondPanel.tsx`](mobile/src/components/MutualBondPanel.tsx) (`MutualLink` summary + 3-column `MetricStrip`, climate note, repeating ritual tracker, companion echo TTS, and EN/JA/KO `同频微光广场`) integrated into [`JourneyScreen.tsx`](mobile/src/screens/JourneyScreen.tsx) and [`Timeline.tsx`](mobile/src/components/Timeline.tsx) (`mutual: '双向约定 · 回声'`).
+- **CI Workflow & Regression Suite**: Added [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (backend tests, 4 static audits, packaging verification, mobile `typecheck` & `expo export`) and [`backend/test_audit_and_mutual.py`](backend/test_audit_and_mutual.py).
+
+### Security & Fixed
+- **Backend Audit Hardening (P0–P2)**:
+  - Wrapped `award`, `spend`, `subscribe`, `unlock_outfit`, `redeem_referral`, `buy_streak_freeze`, and `claim_checkin` in [`backend/economy.py`](backend/economy.py) inside atomic `storage.transaction()` blocks using conditional updates and `INSERT OR IGNORE` row checks; cached SQLite schema DDL per `(resolved_path, inode)` in [`backend/storage.py`](backend/storage.py) with `NEXIS_DB_PATH` fallback.
+  - Added `MAX_REQUEST_BODY_BYTES = 64 * 1024` (HTTP 413), strict `Content-Length` validation (HTTP 400), `STATE_LOCK` protection on shared dicts, `len(phone) != 11` enforcement, and `_dashboard_allowed()` (`403` unless `NEXIS_DEMO_DASHBOARD=1`, `NEXIS_DEMO_OTP=1`, or matching `X-Admin-Key`) in [`backend/demo_server.py`](backend/demo_server.py).
+- **JA/KO Multilingual Closure**: Generalized `coach.py` (`MOOD_REPLIES_JA`, `MOOD_REPLIES_KO`, `correction_for_lang`, `HAS_TARGET_SCRIPT_RE`), `chat.py` (`FOREIGN_SCRIPT_RE` awarding `+1` script bonus for EN/JA/KO), `demo_server.py` (5 Korean vocab entries), and `ChatScreen.tsx` (language-aware starters, topics, and bond copy).
+- **Frontend Audit Polish & Cleanup**: Fixed `CustomizationWizardScreen.tsx` single unified scroll on narrow screens (`narrowScroll`), fixed `WardrobeScreen.tsx` layout-triggered refetch loop, deduplicated `session.tsx` initial load, harmonized remaining warm-ivory `rgba(248,246,242)`/`rgba(250,247,242)` tints to blush-rose `rgba(250,247,248)` (`Scenery.tsx`, `Collection.tsx`, `poster.ts`), replaced `StudyPanel` legacy stat boxes with `MetricStrip`, switched `Timeline`/`Reminders` active chips to `colors.appleDark`, removed unused `StyleSheet` keys and dead files (`RarityBadge.tsx`, stray `./app`), and completely uninstalled `react-native-svg`.
+- Bumped mobile app version in `mobile/package.json`, `mobile/package-lock.json`, and `mobile/app.json` from `0.5.0` to `0.6.0`.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

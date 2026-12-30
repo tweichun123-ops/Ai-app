@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 import uuid
 
 import analytics
+import bond
 import chat
 import companion
 import economy
@@ -21,6 +22,11 @@ import push
 import storage
 
 STATE_LOCK = threading.RLock()
+MAX_REQUEST_BODY_BYTES = 64 * 1024
+
+
+class PayloadTooLargeError(ValueError):
+    """Raised when an HTTP request body exceeds MAX_REQUEST_BODY_BYTES."""
 
 from models import (
     AIAppearanceConfig,
@@ -225,6 +231,11 @@ MCP_VOCAB_LEXICON = {
     "kawaii": {"meaning": "可爱", "lang": "ja", "type": "slang"},
     "yabai": {"meaning": "糟了/好厉害(语境)", "lang": "ja", "type": "slang"},
     "推し": {"meaning": "最喜欢的偶像/人", "lang": "ja", "type": "vocab"},
+    "대박": {"meaning": "太棒了/厉害", "lang": "ko", "type": "slang"},
+    "힐링": {"meaning": "治愈/放松", "lang": "ko", "type": "vocab"},
+    "갓생": {"meaning": "自律充实的生活", "lang": "ko", "type": "slang"},
+    "설레": {"meaning": "心动/期待", "lang": "ko", "type": "vocab"},
+    "화이팅": {"meaning": "加油", "lang": "ko", "type": "slang"},
     "lit": {"meaning": "超棒/很嗨", "lang": "en", "type": "slang"},
     "salty": {"meaning": "酸了/不爽", "lang": "en", "type": "slang"},
     "rizz": {"meaning": "魅力/撩人能力", "lang": "en", "type": "slang"},
@@ -276,7 +287,7 @@ class JsonHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Admin-Key")
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -294,8 +305,16 @@ class JsonHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json(self) -> dict:
-        length = int(self.headers.get("Content-Length", "0"))
-        if length <= 0:
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_len)
+        except ValueError as error:
+            raise ValueError("invalid_content_length") from error
+        if length < 0:
+            raise ValueError("invalid_content_length")
+        if length > MAX_REQUEST_BODY_BYTES:
+            raise PayloadTooLargeError("请求体过大")
+        if length == 0:
             return {}
         raw = self.rfile.read(length)
         body = json.loads(raw.decode("utf-8"))
@@ -432,6 +451,7 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "growth/checkin/claim": self.handle_checkin_claim,
                 "growth/quests/claim": self.handle_quests_claim,
                 "growth/streak-freeze/buy": self.handle_streak_freeze_buy,
+                "mutual/echoes/resonate": self.handle_mutual_echo_resonate,
                 "chat/start": self.handle_chat,
                 "chat/journey": self.handle_chat,
                 "chat/messages": self.handle_chat,
@@ -452,7 +472,9 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "call/end": self.handle_call_end,
                 "logout": self.handle_logout,
             })
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except PayloadTooLargeError as error:
+            self._send(413, {"message": str(error)})
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
             self._send(400, {"message": "请求内容格式错误"})
 
     def do_GET(self):
@@ -467,6 +489,7 @@ class JsonHandler(BaseHTTPRequestHandler):
             "growth/referral": self.handle_referral_get,
             "growth/checkin": self.handle_checkin_get,
             "growth/quests": self.handle_quests_get,
+            "mutual/echoes": self.handle_mutual_echoes,
             "closet/items": self.handle_closet_items,
             "closet/preview": self.handle_closet_preview,
             "customization-records": self.handle_records,
@@ -475,6 +498,13 @@ class JsonHandler(BaseHTTPRequestHandler):
             "call/session": self.handle_call_session,
             "call/vocab-summary": self.handle_call_vocab_summary,
         })
+
+    def _dashboard_allowed(self) -> bool:
+        if os.getenv("NEXIS_DEMO_DASHBOARD") == "1" or os.getenv("NEXIS_DEMO_OTP") == "1":
+            return True
+        admin_key = os.getenv("NEXIS_ADMIN_KEY", "").strip()
+        provided = self.headers.get("X-Admin-Key", "").strip()
+        return bool(admin_key and provided and secrets.compare_digest(admin_key, provided))
 
     def handle_push(self, path: str):
         user, _ = self._require_user_auth(path)
@@ -521,7 +551,7 @@ class JsonHandler(BaseHTTPRequestHandler):
     def handle_send_code(self):
         body = self._read_json()
         phone = str(body.get("phone", "")).strip()
-        if len(phone) < 11 or not phone.isdigit():
+        if len(phone) != 11 or not phone.isdigit():
             return self._send(400, {"message": "手机号格式不正确"})
 
         if os.getenv("NEXIS_DEMO_OTP") != "1":
@@ -748,7 +778,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         code = str(body.get("code", "")).strip()
         agree_terms = body.get("agreeTerms") is True
         agree_privacy = body.get("agreePrivacy") is True
-        if len(phone) < 11 or not phone.isdigit():
+        if len(phone) != 11 or not phone.isdigit():
             return self._send(400, {"message": "手机号格式不正确"})
         status, err = self._verify_otp_for_phone(phone, code, agree_terms, agree_privacy)
         if err:
@@ -827,6 +857,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         user, _session = self._require_user_auth(path)
         if not user:
             return
+        if not self._dashboard_allowed():
+            return self._send(403, {"message": "增长看板仅限管理员或演示环境访问"})
         query = parse_qs(urlparse(self.path).query)
         raw_days = query.get("days", ["14"])[0]
         try:
@@ -834,6 +866,26 @@ class JsonHandler(BaseHTTPRequestHandler):
         except ValueError:
             days = 14
         self._send(200, {"data": analytics.dashboard(days)})
+
+    def handle_mutual_echoes(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        query = parse_qs(urlparse(self.path).query)
+        lang = query.get("lang", [None])[0]
+        echoes = bond.list_echoes(user.user_id, lang=lang)
+        self._send(200, {"data": {"echoes": echoes}})
+
+    def handle_mutual_echo_resonate(self, path: str):
+        user, _session = self._require_user_auth(path)
+        if not user:
+            return
+        body = self._read_json()
+        try:
+            result = bond.resonate_echo(user.user_id, body.get("echoId", ""))
+        except ValueError as error:
+            return self._send(400, {"message": str(error)})
+        self._send(200, {"data": result})
 
     def handle_referral_get(self, path: str):
         user, _session = self._require_user_auth(path)
@@ -972,11 +1024,13 @@ class JsonHandler(BaseHTTPRequestHandler):
             final_generation_prompt=final_prompt,
         )
 
-        persona = self._get_or_create_persona(user)
-        persona.avatar_name = avatar_name
-        persona.appearance = appearance
-        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
-        user.updated_at = now_iso()
+        with STATE_LOCK:
+            persona = self._get_or_create_persona(user)
+            persona.avatar_name = avatar_name
+            persona.appearance = appearance
+            worn = USER_WORN_ITEM_BY_USER.get(user.user_id)
+            storage.save_account(user, worn)
+            user.updated_at = now_iso()
 
         self._send(200, {"message": "外观定制已保存", "data": {"userId": user.user_id, "appearance": asdict(appearance)}})
 
@@ -1006,11 +1060,13 @@ class JsonHandler(BaseHTTPRequestHandler):
             final_system_prompt=final_system_prompt,
         )
 
-        persona = self._get_or_create_persona(user)
-        persona.personality_profile = personality
-        persona.personality_tags = [preset_code]
-        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
-        user.updated_at = now_iso()
+        with STATE_LOCK:
+            persona = self._get_or_create_persona(user)
+            persona.personality_profile = personality
+            persona.personality_tags = [preset_code]
+            worn = USER_WORN_ITEM_BY_USER.get(user.user_id)
+            storage.save_account(user, worn)
+            user.updated_at = now_iso()
 
         self._send(200, {"message": "性格定制已保存", "data": {"userId": user.user_id, "personality": asdict(personality)}})
 
@@ -1043,24 +1099,26 @@ class JsonHandler(BaseHTTPRequestHandler):
         if preferences is not None and not valid_preferences(preferences):
             return self._send(400, {"message": "请检查外观、性格、声线和称呼"})
         avatar = SUPPORTED_AVATAR_CODES[avatar_code]
-        persona = self._get_or_create_persona(user)
-        persona.preferences = preferences
-        USER_TRYON_PREVIEW_BY_USER.pop(user.user_id, None)
-        persona.language = language
-        persona.language_label = SUPPORTED_LANGUAGE_OPTIONS[language]
-        persona.accent = avatar["accent"]
-        persona.avatar_code = avatar_code
-        persona.avatar_name = avatar["name"]
-        persona.archetype = avatar["archetype"]
-        persona.personality_tags = valid_tags
-        persona.customized_at = now_iso()
+        with STATE_LOCK:
+            persona = self._get_or_create_persona(user)
+            persona.preferences = preferences
+            USER_TRYON_PREVIEW_BY_USER.pop(user.user_id, None)
+            persona.language = language
+            persona.language_label = SUPPORTED_LANGUAGE_OPTIONS[language]
+            persona.accent = avatar["accent"]
+            persona.avatar_code = avatar_code
+            persona.avatar_name = avatar["name"]
+            persona.archetype = avatar["archetype"]
+            persona.personality_tags = valid_tags
+            persona.customized_at = now_iso()
 
-        user.profile.onboarding_completed = True
-        storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
-        user.updated_at = now_iso()
+            user.profile.onboarding_completed = True
+            storage.save_account(user, USER_WORN_ITEM_BY_USER.get(user.user_id))
+            user.updated_at = now_iso()
 
-        customize_record = AICompanionCustomizationRecord(record_id=generate_id("acr"), user_id=user.user_id, persona=deepcopy(persona))
-        AI_CUSTOMIZE_RECORDS_BY_USER.setdefault(user.user_id, []).append(customize_record)
+            customize_record = AICompanionCustomizationRecord(record_id=generate_id("acr"), user_id=user.user_id, persona=deepcopy(persona))
+            AI_CUSTOMIZE_RECORDS_BY_USER.setdefault(user.user_id, []).append(customize_record)
+            companion_dict = user.profile.ai_companion.to_dict()
         analytics.track(
             "onboarding_completed",
             user_id=user.user_id,
@@ -1074,7 +1132,7 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "data": {
                     "userId": user.user_id,
                     "onboardingCompleted": True,
-                    "aiCompanion": user.profile.ai_companion.to_dict(),
+                    "aiCompanion": companion_dict,
                     "recordId": customize_record.record_id,
                 },
             },
@@ -1085,20 +1143,24 @@ class JsonHandler(BaseHTTPRequestHandler):
         if not user:
             return
         action = path.rsplit("/", 1)[1]
-        persona = self._get_or_create_persona(user)
+        with STATE_LOCK:
+            persona = self._get_or_create_persona(user)
+            worn = USER_WORN_ITEM_BY_USER.get(user.user_id)
         body = self._read_json() if self.command == "POST" else {}
         status, result = chat.handle(
-            user, persona, USER_WORN_ITEM_BY_USER.get(user.user_id),
+            user, persona, worn,
             "send" if action == "messages" else action, body,
         )
         if status == 200 and action in ("preferences", "mood"):
-            for turn in CALL_SESSIONS_BY_USER.get(user.user_id, {}).get("turns", []):
-                if not result["data"]["prefs"]["mood"]:
-                    turn.pop("mood", None)
-                elif action == "mood" and turn["turnId"] == body.get("messageId"):
-                    turn["mood"] = body.get("mood")
+            with STATE_LOCK:
+                for turn in CALL_SESSIONS_BY_USER.get(user.user_id, {}).get("turns", []):
+                    if not result["data"]["prefs"]["mood"]:
+                        turn.pop("mood", None)
+                    elif action == "mood" and turn["turnId"] == body.get("messageId"):
+                        turn["mood"] = body.get("mood")
         if status == 200 and action == "clear":
-            CALL_SESSIONS_BY_USER.pop(user.user_id, None)
+            with STATE_LOCK:
+                CALL_SESSIONS_BY_USER.pop(user.user_id, None)
         if status == 200:
             result["data"]["companion"]["imageUrl"] = resolve_companion_image(persona)
         self._send(status, result)
@@ -1126,7 +1188,8 @@ class JsonHandler(BaseHTTPRequestHandler):
                 return item.get("rarity") in {"Rare", "SSR"}
             return True
 
-        worn_item_code = USER_WORN_ITEM_BY_USER.get(user.user_id)
+        with STATE_LOCK:
+            worn_item_code = USER_WORN_ITEM_BY_USER.get(user.user_id)
         owned = economy.owned_codes(user.user_id, CLOSET_ITEMS)
         sub = economy.subscription_status(user.user_id)
         hearts = economy.wallet_summary(user.user_id)["hearts"]
@@ -1175,15 +1238,16 @@ class JsonHandler(BaseHTTPRequestHandler):
         if not item:
             return self._send(404, {"message": "服装不存在"})
 
-        persona = self._get_or_create_persona(user)
-        preview = {
-            "itemCode": item_code,
-            "itemName": item["name"],
-            "avatarCode": persona.avatar_code,
-            "renderEngine": "nexis-layers-v1",
-            "createdAt": now_iso(),
-        }
-        USER_TRYON_PREVIEW_BY_USER[user.user_id] = preview
+        with STATE_LOCK:
+            persona = self._get_or_create_persona(user)
+            preview = {
+                "itemCode": item_code,
+                "itemName": item["name"],
+                "avatarCode": persona.avatar_code,
+                "renderEngine": "nexis-layers-v1",
+                "createdAt": now_iso(),
+            }
+            USER_TRYON_PREVIEW_BY_USER[user.user_id] = preview
         self._send(200, {"message": "试穿预览生成成功", "data": preview})
 
     def handle_closet_preview(self, path: str):
@@ -1191,7 +1255,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         if not user:
             return
 
-        preview = USER_TRYON_PREVIEW_BY_USER.get(user.user_id)
+        with STATE_LOCK:
+            preview = USER_TRYON_PREVIEW_BY_USER.get(user.user_id)
         if not preview:
             return self._send(404, {"message": "暂无试穿预览，请先选择服装"})
         self._send(200, {"data": preview})
@@ -1221,10 +1286,10 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "data": {"itemCode": item_code, "heartCost": item["heartCost"], "hearts": hearts},
             })
 
+        storage.save_account(user, item_code)
         with STATE_LOCK:
             USER_WORN_ITEM_BY_USER[user.user_id] = item_code
-        storage.save_account(user, item_code)
-        user.updated_at = now_iso()
+            user.updated_at = now_iso()
         self._send(200, {"message": "穿戴成功", "data": {"userId": user.user_id, "wornItemCode": item_code, "wornItemName": item["name"]}})
 
 
@@ -1233,7 +1298,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         if not user:
             return
 
-        persona = self._get_or_create_persona(user)
+        with STATE_LOCK:
+            persona = self._get_or_create_persona(user)
         state = storage.load_chat(user.user_id)
         body = self._read_json()
         if not state or body.get("sessionId") != state["sessionId"]:
@@ -1241,32 +1307,37 @@ class JsonHandler(BaseHTTPRequestHandler):
         call = dict(sessionId=generate_id("call"), chatId=state["sessionId"], status="active",
                     learningLanguage=persona.language, turns=[], vocabTimeline=[], startedAt=now_iso(),
                     owner=_session.session_id, transport="device-speech")
-        CALL_SESSIONS_BY_USER[user.user_id] = call
+        with STATE_LOCK:
+            CALL_SESSIONS_BY_USER[user.user_id] = call
         self._send(200, {"data": {"sessionId": call["sessionId"], "startedAt": call["startedAt"]}})
 
     def handle_call_stream_turn(self, path: str):
         user, login = self._require_user_auth(path)
         if not user:
             return
-        call = CALL_SESSIONS_BY_USER.get(user.user_id)
         body = self._read_json()
-        if (not call or call["status"] != "active" or call["owner"] != login.session_id
-                or call["sessionId"] != body.get("sessionId")):
-            return self._send(409, {"message": "通话已结束，请重新接通"})
-        if body.get("isFinal", True) is not True:
-            return self._send(200, {"data": {"isFinal": False}})
         client_id = body.get("clientId")
-        if not isinstance(client_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", client_id):
-            return self._send(400, {"message": "缺少有效的通话轮次编号"})
-        previous = next((t for t in call["turns"] if t["clientId"] == client_id), None)
-        if previous:
-            if previous["userTranscript"] != str(body.get("transcript", "")).strip():
-                return self._send(409, {"message": "通话轮次编号已使用"})
-            return self._send(200, {"data": {"turn": previous}})
-        status, result = chat.handle(user, self._get_or_create_persona(user),
-                                     USER_WORN_ITEM_BY_USER.get(user.user_id), "send", {
-            "text": body.get("transcript"), "sessionId": call["chatId"],
-            "clientId": call["sessionId"] + "_" + client_id, "useModel": body.get("useModel") is True,
+        with STATE_LOCK:
+            call = CALL_SESSIONS_BY_USER.get(user.user_id)
+            if (not call or call["status"] != "active" or call["owner"] != login.session_id
+                    or call["sessionId"] != body.get("sessionId")):
+                return self._send(409, {"message": "通话已结束，请重新接通"})
+            if body.get("isFinal", True) is not True:
+                return self._send(200, {"data": {"isFinal": False}})
+            if not isinstance(client_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", client_id):
+                return self._send(400, {"message": "缺少有效的通话轮次编号"})
+            previous = next((t for t in call["turns"] if t["clientId"] == client_id), None)
+            if previous:
+                if previous["userTranscript"] != str(body.get("transcript", "")).strip():
+                    return self._send(409, {"message": "通话轮次编号已使用"})
+                return self._send(200, {"data": {"turn": previous}})
+            call_session_id = call["sessionId"]
+            chat_id = call["chatId"]
+            persona = self._get_or_create_persona(user)
+            worn = USER_WORN_ITEM_BY_USER.get(user.user_id)
+        status, result = chat.handle(user, persona, worn, "send", {
+            "text": body.get("transcript"), "sessionId": chat_id,
+            "clientId": call_session_id + "_" + client_id, "useModel": body.get("useModel") is True,
         })
         if status != 200:
             return self._send(status, result)
@@ -1275,56 +1346,71 @@ class JsonHandler(BaseHTTPRequestHandler):
         turn = dict(turnId=msg["messageId"], clientId=client_id, userTranscript=msg["text"],
                     assistantReply=reply["text"], translation=reply["translation"], mood=msg.get("mood"),
                     correction=msg["correction"], engine=reply["engine"], isFinal=True, createdAt=now_iso())
-        call["turns"].append(turn)
         vocab = Vocabulary.extract_vocab(text=msg["text"] + " " + reply["text"])
-        call["vocabTimeline"].extend({**item, "turnId": turn["turnId"], "capturedAt": now_iso()} for item in vocab)
+        with STATE_LOCK:
+            current_call = CALL_SESSIONS_BY_USER.get(user.user_id)
+            if current_call and current_call["sessionId"] == call_session_id:
+                current_call["turns"].append(turn)
+                current_call["vocabTimeline"].extend({**item, "turnId": turn["turnId"], "capturedAt": now_iso()} for item in vocab)
         self._send(200, {"data": {"turn": turn, "newVocab": vocab}})
 
     def handle_call_vocab_summary(self, path: str):
         user, _session = self._require_user_auth(path)
         if not user:
             return
-        session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session or session["owner"] != _session.session_id:
-            return self._send(404, {"message": "通话会话不存在"})
+        with STATE_LOCK:
+            session = CALL_SESSIONS_BY_USER.get(user.user_id)
+            if not session or session["owner"] != _session.session_id:
+                return self._send(404, {"message": "通话会话不存在"})
+            uniq = {}
+            for row in session.get("vocabTimeline", []):
+                uniq[row["term"]] = {"term": row["term"], "meaning": row["meaning"], "lang": row["lang"], "type": row["type"]}
+            session_id = session["sessionId"]
 
-        uniq = {}
-        for row in session.get("vocabTimeline", []):
-            uniq[row["term"]] = {"term": row["term"], "meaning": row["meaning"], "lang": row["lang"], "type": row["type"]}
-
-        self._send(200, {"data": {"sessionId": session["sessionId"], "items": list(uniq.values()), "count": len(uniq)}})
+        self._send(200, {"data": {"sessionId": session_id, "items": list(uniq.values()), "count": len(uniq)}})
 
     def handle_call_session(self, path: str):
         user, _session = self._require_user_auth(path)
         if not user:
             return
-        session = CALL_SESSIONS_BY_USER.get(user.user_id)
-        if not session or session["owner"] != _session.session_id:
-            return self._send(404, {"message": "通话会话不存在"})
-        self._send(200, {"data": {k: v for k, v in session.items() if k != "owner"}})
+        with STATE_LOCK:
+            session = CALL_SESSIONS_BY_USER.get(user.user_id)
+            if not session or session["owner"] != _session.session_id:
+                return self._send(404, {"message": "通话会话不存在"})
+            snapshot = {k: deepcopy(v) for k, v in session.items() if k != "owner"}
+        self._send(200, {"data": snapshot})
 
     def handle_call_end(self, path: str):
         user, _session = self._require_user_auth(path)
         if not user:
             return
-        session = CALL_SESSIONS_BY_USER.get(user.user_id)
         body = self._read_json()
-        if not session or session["sessionId"] != body.get("sessionId") or session["owner"] != _session.session_id:
-            return self._send(409, {"message": "找不到当前通话"})
-        if session["status"] == "active":
-            session.update(status="ended", endedAt=now_iso())
+        should_record = False
+        with STATE_LOCK:
+            session = CALL_SESSIONS_BY_USER.get(user.user_id)
+            if not session or session["sessionId"] != body.get("sessionId") or session["owner"] != _session.session_id:
+                return self._send(409, {"message": "找不到当前通话"})
+            if session["status"] == "active":
+                session.update(status="ended", endedAt=now_iso())
+                should_record = bool(session["turns"])
+            session_id = session["sessionId"]
+            chat_id = session["chatId"]
+            started_at = session["startedAt"]
+            ended_at = session["endedAt"]
+            turns_count = len(session["turns"])
+        if should_record:
             state = storage.load_chat(user.user_id)
-            if session["turns"] and state and state["sessionId"] == session["chatId"]:
-                seconds = max(0, int((_utc_now() - _parse_iso8601(session["startedAt"])).total_seconds()))
-                companion.add_event(state, dict(id=session["sessionId"], kind="call", at=session["endedAt"],
-                                                seconds=seconds, turns=len(session["turns"])))
+            if state and state["sessionId"] == chat_id:
+                seconds = max(0, int((_utc_now() - _parse_iso8601(started_at)).total_seconds()))
+                companion.add_event(state, dict(id=session_id, kind="call", at=ended_at,
+                                                seconds=seconds, turns=turns_count))
                 storage.save_chat(user.user_id, state)
                 analytics.track(
                     "voice_call_completed",
                     user_id=user.user_id,
-                    props={"seconds": seconds, "turns": len(session["turns"])},
+                    props={"seconds": seconds, "turns": turns_count},
                 )
-        self._send(200, {"data": {"sessionId": session["sessionId"], "status": "ended", "endedAt": session["endedAt"]}})
+        self._send(200, {"data": {"sessionId": session_id, "status": "ended", "endedAt": ended_at}})
 
     def handle_main_tabs(self):
         self._send(
@@ -1376,7 +1462,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         user, _session = self._require_user_auth(path)
         if not user:
             return
-        rows = [x.to_dict() for x in AI_CUSTOMIZE_RECORDS_BY_USER.get(user.user_id, [])]
+        with STATE_LOCK:
+            rows = [x.to_dict() for x in AI_CUSTOMIZE_RECORDS_BY_USER.get(user.user_id, [])]
         self._send(200, {"data": rows})
 
     def handle_get_user(self, path: str):

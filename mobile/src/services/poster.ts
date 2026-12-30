@@ -74,7 +74,7 @@ async function renderPosterCanvas(card: ShareCard): Promise<HTMLCanvasElement | 
   const bgImg = await loadLinenBackground();
   if (bgImg) {
     ctx.drawImage(bgImg, 0, 0, W, H);
-    ctx.fillStyle = 'rgba(250, 247, 242, 0.22)';
+    ctx.fillStyle = 'rgba(250, 247, 248, 0.22)';
     ctx.fillRect(0, 0, W, H);
   } else {
     const grad = ctx.createLinearGradient(0, 0, W, H);

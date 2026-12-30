@@ -7,7 +7,7 @@ import { posterLinenImage } from '../theme/assets';
 import { applePress, colors, fonts, plainPress, pressFeedback, radius, shadows, typography } from '../theme/theme';
 import { Scenery } from './Scenery';
 
-export type Pane = '他的今天' | '事业' | '关系' | '卡册';
+export type Pane = '他的今天' | '双向养成' | '事业' | '关系' | '卡册';
 export type Filter = '全部' | '星标' | Keepsake['kind'];
 type Props = {
   growth: Growth;
@@ -302,7 +302,7 @@ export function AlbumPanel({ growth, open, filter, setFilter }: Pick<Props, 'gro
                 <LinearGradient
                   colors={
                     isNoteCard
-                      ? ['rgba(248,246,242,0)', 'rgba(248,246,242,0.95)']
+                      ? ['rgba(250,247,248,0)', 'rgba(250,247,248,0.95)']
                       : ['rgba(28,31,30,0)', 'rgba(28,31,30,0.76)']
                   }
                   style={[StyleSheet.absoluteFill, s.bottom]}
@@ -389,7 +389,7 @@ const s = StyleSheet.create({
   flex: { flex: 1, gap: 6, justifyContent: 'center' },
   art: { width: '100%', aspectRatio: 2 / 3, overflow: 'hidden', borderRadius: radius.md, backgroundColor: colors.portraitBg },
   fullImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
-  paperVeil: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(250, 247, 242, 0.78)' },
+  paperVeil: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(250, 247, 248, 0.78)' },
   shortcut: {
     flex: 1,
     borderRadius: radius.md,
@@ -455,10 +455,6 @@ const s = StyleSheet.create({
   },
   delta: { color: colors.primaryText, fontSize: 12.5, fontWeight: '600' },
   primaryLink: { color: colors.primaryText, fontSize: 13, fontWeight: '600' },
-  secondaryAction: { color: colors.inkSecondary, fontSize: 13.5, fontWeight: '500' },
-  cta: { paddingVertical: 13, paddingHorizontal: 18, backgroundColor: colors.primary, borderRadius: radius.pill, alignItems: 'center' },
-  ctaPressed: { backgroundColor: colors.primaryPressed },
-  ctaText: { color: colors.inkInverse, fontWeight: '600', fontSize: 14.5 },
   accentPill: { backgroundColor: colors.surfaceAccent, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11 },
   accentPillText: { color: colors.primaryText, fontSize: 13.5, lineHeight: 20, fontWeight: '500' },
   stepLead: { flexDirection: 'row', alignItems: 'center', gap: 10 },

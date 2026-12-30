@@ -4,6 +4,7 @@ import { Moment } from '../types/chat';
 import { colors, pressFeedback, radius, typography } from '../theme/theme';
 
 const titles = {
+  mutual: '双向约定 · 回声',
   secret: '隐藏事件',
   serial: '三十天来信 · 终章',
   career: '他的事业 · 职业事件',
@@ -24,7 +25,7 @@ export function Timeline({ events, remove, disabled }: {
   const [filter, setFilter] = useState('全部');
   const [deleting, setDeleting] = useState('');
   const rows = events.filter(e => filter === '全部' || (filter === '收藏' ? e.kind === 'pin' :
-    filter === '记忆' ? e.kind === 'note' : filter === '通话' ? e.kind === 'call' : ['level', 'first', 'trip', 'date', 'hero', 'career', 'relationship', 'secret', 'serial'].includes(e.kind)));
+    filter === '记忆' ? e.kind === 'note' : filter === '通话' ? e.kind === 'call' : ['level', 'first', 'trip', 'date', 'hero', 'career', 'relationship', 'secret', 'serial', 'mutual'].includes(e.kind)));
   return (
     <View>
       <View style={s.tabs}>
@@ -63,7 +64,7 @@ export function Timeline({ events, remove, disabled }: {
 const s = StyleSheet.create({
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 18 },
   tab: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.fillGray },
-  chosen: { backgroundColor: colors.primary },
+  chosen: { backgroundColor: colors.appleDark },
   tabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '600', letterSpacing: -0.1 },
   tabTextChosen: { color: colors.inkInverse, fontWeight: '600' },
   line: { borderLeftWidth: 1, borderColor: colors.border, paddingLeft: 15, marginLeft: 6, paddingBottom: 14 },
