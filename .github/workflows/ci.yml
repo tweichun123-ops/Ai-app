@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run backend test suite
+        run: python3 -m unittest discover -s backend -v
+      - name: Run static design & safety audits
+        run: |
+          set -euo pipefail
+          ! grep -rnE "react-native-svg|<Svg" mobile/src/ mobile/package.json
+          ! grep -rn "←" mobile/src/
+          ! grep -rnE "0F0D18|191426|1D162C|120E1D|A78BFA|8B5CF6|F472B6|FF5CA8|FF4F9A|FF74B8|♥|✦|🔥|❄️|♪|宝箱|霸总|小仙女|宝贝" mobile/src/
+          ! grep -rnE "248[[:space:]]*,[[:space:]]*246[[:space:]]*,[[:space:]]*242|250[[:space:]]*,[[:space:]]*247[[:space:]]*,[[:space:]]*242" mobile/src/
+      - name: Verify packaging script
+        run: |
+          bash scripts/package_mobile_preview.sh
+          rm -f artifacts/mobile-preview-package.zip
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Export web bundle
+        env:
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:8081
+        run: npx expo export --platform web --clear

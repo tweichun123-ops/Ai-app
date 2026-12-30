@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AlbumPanel, CardDetail, CareerPanel, Filter, Pane, RelationshipPanel, Shortcuts } from '../components/Collection';
 import { TodayLink, LifePanel } from '../components/LifePanel';
+import { MutualBondPanel, MutualLink } from '../components/MutualBondPanel';
 import { Character } from '../components/Character';
 import { errorText } from '../services/api';
 import { listen, read } from '../services/voice';
@@ -161,6 +162,11 @@ export function JourneyScreen({ navigation, route }: Props) {
         setNotice('告白已收录 · ' + data.growth.relationship.stage);
       } else if (action.action === 'accompany') {
         setNotice(growth.hero.traits[action.option].name + ' +1 · 今天的选择已保存（+20 心意）');
+      } else if (action.action === 'mutual_pledge') {
+        setNotice('已切换双人共同约定。');
+      } else if (action.action === 'mutual_checkin') {
+        const entry = data.exercise && 'mutualEntry' in data.exercise ? (data.exercise as { mutualEntry?: { rolledOver?: boolean } }).mutualEntry : undefined;
+        setNotice(entry?.rolledOver ? '本轮共同约定达成，已开启下一轮（+40 心动值）' : '今日双向回声已保存（+15 心动值）');
       } else if (action.action === 'theme') {
         setNotice(action.scene ? '聊天和语音通话已换上新场景。' : '已恢复默认场景。');
       }
@@ -256,6 +262,7 @@ export function JourneyScreen({ navigation, route }: Props) {
           {!!notice && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
           {pane && growth ? <>
             {card ? <CardDetail {...controls} growth={growth} card={card} /> :
+              pane === '双向养成' ? <MutualBondPanel growth={growth} busy={busy} act={act} playing={audio === 'speaker'} speak={(text, l) => speak(text, l || profile?.language || 'en-US')} /> :
               pane === '他的今天' ? <LifePanel {...controls} growth={growth} quiet={quiet} /> :
               pane === '事业' ? <CareerPanel {...controls} growth={growth} /> :
               pane === '关系' ? <RelationshipPanel {...controls} growth={growth} /> :
@@ -297,6 +304,7 @@ export function JourneyScreen({ navigation, route }: Props) {
                 ]}
               />
             )}
+            {growth && section === '他的成长' && <MutualLink growth={growth} open={() => show('双向养成')} />}
             {growth && section === '他的成长' && <TodayLink life={growth.life} open={() => show('他的今天')} />}
             {growth && section === '他的成长' && <Shortcuts growth={growth} show={show} />}
             {growth && section === '他的成长' && <HisStory growth={growth} act={act} busy={busy}
@@ -433,13 +441,6 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   miniPortrait: { width: 64, height: 78, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
   heroPortrait: { width: '38%', aspectRatio: 0.77, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.portraitBg },
-  langTabs: { flexDirection: 'row', gap: 8 },
-  langTab: { flex: 1, backgroundColor: colors.surfaceMuted, borderRadius: radius.md, paddingVertical: 9, alignItems: 'center', gap: 2 },
-  langTabActive: { backgroundColor: colors.primary },
-  langTabText: { color: colors.inkSecondary, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  langTabTextActive: { color: colors.inkInverse },
-  dueDot: { color: colors.accentText, fontSize: 10, fontWeight: '600' },
-  dueDotActive: { color: colors.primarySoft },
   editionCover: { width: '100%', aspectRatio: 2.1, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
   editionImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   editionShade: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 18, paddingVertical: 15, gap: 3 },
@@ -464,8 +465,4 @@ const s = StyleSheet.create({
   errorText: { color: colors.danger, fontSize: 13, lineHeight: 20 },
   prompt: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 15, gap: 6 },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, padding: 14, fontSize: 15, color: colors.ink },
-  next: { backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 11, paddingHorizontal: 22 },
-  nextPressed: { backgroundColor: colors.primaryPressed },
-  nextText: { color: colors.inkInverse, fontWeight: '600', fontSize: 14, textAlign: 'center' },
-  dim: { opacity: 0.45 },
 });

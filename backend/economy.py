@@ -77,24 +77,22 @@ def award(user_id: str, delta: int, reason: str, ref_id: str | None = None) -> t
         raise ValueError("奖励数值必须大于 0")
     now_str = now_iso()
     created = False
-    with storage.database() as db:
+    with storage.transaction() as db:
         db.execute(
             "INSERT OR IGNORE INTO wallets(user_id, hearts, updated_at) VALUES(?,?,?)",
             (user_id, 0, now_str),
         )
-        try:
-            db.execute(
-                """INSERT INTO heart_ledger(entry_id, user_id, delta, reason, ref_id, created_at)
-                   VALUES(?,?,?,?,?,?)""",
-                (generate_id("hlt"), user_id, delta, reason, ref_id, now_str),
-            )
+        cur = db.execute(
+            """INSERT OR IGNORE INTO heart_ledger(entry_id, user_id, delta, reason, ref_id, created_at)
+               VALUES(?,?,?,?,?,?)""",
+            (generate_id("hlt"), user_id, delta, reason, ref_id, now_str),
+        )
+        created = cur.rowcount == 1
+        if created:
             db.execute(
                 "UPDATE wallets SET hearts=hearts+?, updated_at=? WHERE user_id=?",
                 (delta, now_str, user_id),
             )
-            created = True
-        except sqlite3.IntegrityError:
-            created = False
         balance = db.execute("SELECT hearts FROM wallets WHERE user_id=?", (user_id,)).fetchone()[0]
     if created:
         analytics.track("hearts_earned", user_id=user_id, props={"delta": delta, "reason": reason})
@@ -104,24 +102,22 @@ def award(user_id: str, delta: int, reason: str, ref_id: str | None = None) -> t
 def spend(user_id: str, cost: int, reason: str, ref_id: str | None = None) -> int:
     if cost < 0:
         raise ValueError("消耗数值无效")
-    ensure_wallet(user_id)
     now_str = now_iso()
-    with storage.database() as db:
-        row = db.execute("SELECT hearts FROM wallets WHERE user_id=?", (user_id,)).fetchone()
-        balance = row[0] if row else 0
-        if balance < cost:
-            raise ValueError("心动值不足，可通过每日陪伴、外语练习或邀请好友获得")
+    with storage.transaction() as db:
+        ensure_wallet(user_id)
         if cost > 0:
+            cur = db.execute(
+                "UPDATE wallets SET hearts=hearts-?, updated_at=? WHERE user_id=? AND hearts>=?",
+                (cost, now_str, user_id, cost),
+            )
+            if cur.rowcount != 1:
+                raise ValueError("心动值不足，可通过每日陪伴、外语练习或邀请好友获得")
             db.execute(
                 """INSERT INTO heart_ledger(entry_id, user_id, delta, reason, ref_id, created_at)
                    VALUES(?,?,?,?,?,?)""",
                 (generate_id("hlt"), user_id, -cost, reason, ref_id, now_str),
             )
-            db.execute(
-                "UPDATE wallets SET hearts=hearts-?, updated_at=? WHERE user_id=?",
-                (cost, now_str, user_id),
-            )
-            balance -= cost
+        balance = db.execute("SELECT hearts FROM wallets WHERE user_id=?", (user_id,)).fetchone()[0]
     return balance
 
 
@@ -188,7 +184,7 @@ def subscribe(user_id: str, plan_code: str, billing_cycle: str) -> dict:
     if billing_cycle not in {"trial", "monthly", "yearly", "lifetime"}:
         raise ValueError("不支持的计费周期")
     now_str = now_iso()
-    with storage.database() as db:
+    with storage.transaction() as db:
         existing = db.execute(
             "SELECT trial_used FROM subscriptions WHERE user_id=?",
             (user_id,),
@@ -219,15 +215,15 @@ def subscribe(user_id: str, plan_code: str, billing_cycle: str) -> dict:
                  expires_at=excluded.expires_at, updated_at=excluded.updated_at""",
             (user_id, effective_plan, "active", billing_cycle, trial_used, now_str, expires_at, now_str),
         )
-    if billing_cycle == "trial":
-        analytics.track("vip_trial_activated", user_id=user_id, props={"planCode": effective_plan})
-    else:
-        analytics.track(
-            "vip_subscribed",
-            user_id=user_id,
-            props={"planCode": effective_plan, "billingCycle": billing_cycle},
-        )
-        award(user_id, REWARD_VIP_BONUS, "vip_bonus", f"{effective_plan}:{billing_cycle}")
+        if billing_cycle == "trial":
+            analytics.track("vip_trial_activated", user_id=user_id, props={"planCode": effective_plan})
+        else:
+            analytics.track(
+                "vip_subscribed",
+                user_id=user_id,
+                props={"planCode": effective_plan, "billingCycle": billing_cycle},
+            )
+            award(user_id, REWARD_VIP_BONUS, "vip_bonus", f"{effective_plan}:{billing_cycle}")
     return {"subscription": subscription_status(user_id), "wallet": wallet_summary(user_id)}
 
 
@@ -243,23 +239,22 @@ def owned_codes(user_id: str, closet_items: list[dict]) -> set[str]:
 
 def unlock_outfit(user_id: str, item: dict) -> dict:
     item_code = item["itemCode"]
-    if item.get("isFree") or has_closet_vip(user_id):
-        return {"itemCode": item_code, "alreadyOwned": True, "hearts": ensure_wallet(user_id)}
-    with storage.database() as db:
+    with storage.transaction() as db:
+        if item.get("isFree") or has_closet_vip(user_id):
+            return {"itemCode": item_code, "alreadyOwned": True, "hearts": ensure_wallet(user_id)}
         existing = db.execute(
             "SELECT 1 FROM owned_outfits WHERE user_id=? AND item_code=?",
             (user_id, item_code),
         ).fetchone()
-    if existing:
-        return {"itemCode": item_code, "alreadyOwned": True, "hearts": ensure_wallet(user_id)}
-    cost = int(item.get("heartCost", 0))
-    balance = spend(user_id, cost, "outfit_unlock", item_code)
-    with storage.database() as db:
+        if existing:
+            return {"itemCode": item_code, "alreadyOwned": True, "hearts": ensure_wallet(user_id)}
+        cost = int(item.get("heartCost", 0))
+        balance = spend(user_id, cost, "outfit_unlock", item_code)
         db.execute(
             "INSERT OR IGNORE INTO owned_outfits(user_id, item_code, unlocked_at) VALUES(?,?,?)",
             (user_id, item_code, now_iso()),
         )
-    analytics.track("outfit_unlocked", user_id=user_id, props={"itemCode": item_code, "heartCost": cost})
+        analytics.track("outfit_unlocked", user_id=user_id, props={"itemCode": item_code, "heartCost": cost})
     return {"itemCode": item_code, "unlocked": True, "hearts": balance}
 
 
@@ -309,27 +304,26 @@ def referral_summary(user_id: str) -> dict:
 
 
 def redeem_referral(user_id: str, code: str) -> dict:
-    ensure_referral(user_id)
     normalized = str(code or "").strip().upper()
     if not normalized:
         raise ValueError("请输入邀请码")
-    with storage.database() as db:
+    with storage.transaction() as db:
+        ensure_referral(user_id)
         inviter = db.execute("SELECT user_id FROM referrals WHERE invite_code=?", (normalized,)).fetchone()
         if not inviter:
             raise ValueError("邀请码不存在")
         inviter_id = inviter[0]
         if inviter_id == user_id:
             raise ValueError("不能使用自己的邀请码")
-        me = db.execute("SELECT referred_by FROM referrals WHERE user_id=?", (user_id,)).fetchone()
-        if me and me[0]:
-            raise ValueError("你已经绑定过邀请码了")
-        db.execute(
-            "UPDATE referrals SET referred_by=?, redeemed_at=? WHERE user_id=?",
+        cur = db.execute(
+            "UPDATE referrals SET referred_by=?, redeemed_at=? WHERE user_id=? AND referred_by IS NULL",
             (inviter_id, now_iso(), user_id),
         )
-    award(inviter_id, REWARD_REFERRAL, "referral_inviter", f"inviter:{user_id}")
-    award(user_id, REWARD_REFERRAL, "referral_invitee", f"invitee:{inviter_id}")
-    analytics.track("referral_code_applied", user_id=user_id, props={"inviteCode": normalized})
+        if cur.rowcount != 1:
+            raise ValueError("你已经绑定过邀请码了")
+        award(inviter_id, REWARD_REFERRAL, "referral_inviter", f"inviter:{user_id}")
+        award(user_id, REWARD_REFERRAL, "referral_invitee", f"invitee:{inviter_id}")
+        analytics.track("referral_code_applied", user_id=user_id, props={"inviteCode": normalized})
     return {"referral": referral_summary(user_id), "wallet": wallet_summary(user_id)}
 
 
@@ -488,9 +482,10 @@ def consume_streak_freeze(user_id: str) -> bool:
 
 
 def buy_streak_freeze(user_id: str) -> dict:
-    balance = spend(user_id, STREAK_FREEZE_COST, "buy_streak_freeze")
-    total = add_streak_freeze(user_id, 1)
-    analytics.track("streak_freeze_purchased", user_id=user_id, props={"cost": STREAK_FREEZE_COST, "total": total})
+    with storage.transaction():
+        balance = spend(user_id, STREAK_FREEZE_COST, "buy_streak_freeze")
+        total = add_streak_freeze(user_id, 1)
+        analytics.track("streak_freeze_purchased", user_id=user_id, props={"cost": STREAK_FREEZE_COST, "total": total})
     return {"streakFreezes": total, "hearts": balance, "cost": STREAK_FREEZE_COST}
 
 
@@ -518,24 +513,27 @@ def checkin_status(user_id: str, day: str) -> dict:
 
 
 def claim_checkin(user_id: str, day: str) -> dict:
-    status = checkin_status(user_id, day)
-    if status["claimedToday"]:
-        raise ValueError("今天已经签到过啦")
-    if status["completed"]:
-        raise ValueError("七日签到已全部领完")
-    stamp_index = status["claimedCount"] + 1
-    _, kind, amount, label = CHECKIN_REWARDS[stamp_index - 1]
-    with storage.database() as db:
-        db.execute(
-            "INSERT INTO checkin_stamps(user_id, day, stamp_index, reward_desc, claimed_at) VALUES(?,?,?,?,?)",
-            (user_id, day, stamp_index, label, now_iso()),
-        )
-    if kind == "freeze":
-        add_streak_freeze(user_id, amount)
-    else:
-        award(user_id, amount, "checkin_stamp", f"day:{stamp_index}")
-    analytics.track("checkin_claimed", user_id=user_id, props={"day": stamp_index, "kind": kind})
-    updated = checkin_status(user_id, day)
+    with storage.transaction() as db:
+        status = checkin_status(user_id, day)
+        if status["claimedToday"]:
+            raise ValueError("今天已经签到过啦")
+        if status["completed"]:
+            raise ValueError("七日签到已全部领完")
+        stamp_index = status["claimedCount"] + 1
+        _, kind, amount, label = CHECKIN_REWARDS[stamp_index - 1]
+        try:
+            db.execute(
+                "INSERT INTO checkin_stamps(user_id, day, stamp_index, reward_desc, claimed_at) VALUES(?,?,?,?,?)",
+                (user_id, day, stamp_index, label, now_iso()),
+            )
+        except sqlite3.IntegrityError:
+            raise ValueError("今天已经签到过啦") from None
+        if kind == "freeze":
+            add_streak_freeze(user_id, amount)
+        else:
+            award(user_id, amount, "checkin_stamp", f"day:{stamp_index}")
+        analytics.track("checkin_claimed", user_id=user_id, props={"day": stamp_index, "kind": kind})
+        updated = checkin_status(user_id, day)
     return {**updated, "granted": {"day": stamp_index, "kind": kind, "amount": amount, "label": label}}
 
 

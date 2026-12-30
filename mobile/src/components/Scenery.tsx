@@ -23,7 +23,7 @@ export function Scenery({
         style={s.img}
       />
       {editorialTint && (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(248, 246, 242, 0.08)' }]} />
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(250, 247, 248, 0.08)' }]} />
       )}
     </View>
   );
@@ -40,7 +40,7 @@ export function SceneBackdrop({ scene }: { scene?: SceneKey | null }) {
       <View style={{ width: '100%', maxWidth: 720 }}>
         <Scenery scene={scene} ratio={16 / 9} />
         <LinearGradient
-          colors={['rgba(248,246,242,0.5)', 'rgba(248,246,242,0.88)', colors.bg]}
+          colors={['rgba(250,247,248,0.5)', 'rgba(250,247,248,0.88)', colors.bg]}
           style={StyleSheet.absoluteFill}
         />
       </View>

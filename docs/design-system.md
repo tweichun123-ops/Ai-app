@@ -1,6 +1,6 @@
 # Nexis 视觉与体验设计规范
 
-> **定调风格**：柔雾玫瑰白 × 雕塑浮层苹果风（Sculpted Blush-Rose Apple Editorial，v0.5.0）  
+> **定调风格**：柔雾玫瑰白 × 雕塑浮层苹果风（Sculpted Blush-Rose Apple Editorial，v0.6.0）  
 > **参考气质**：曲面浮层结构骨架（Ref 2）× 通透柔雾玫瑰白配色（Ref 1）× Apple HIG 流畅动效  
 > **目标人群**：24–40 岁都市青中年女性，重视审美洁净度、情绪分寸感与实用成长价值  
 > **Token 唯一事实源**：[`mobile/src/theme/theme.ts`](../mobile/src/theme/theme.ts)
@@ -31,7 +31,7 @@
 | 危急提示 | `colors.danger` / `dangerSoft` | `#C24653` / `#FAECEE` | 报错提示、挂断按钮柔底 |
 | 曜石黑容器 | `colors.appleDark` | `#18181B` | 悬浮底栏（`SculptedDock`）、激活分类胶囊、高阶 CTA |
 
-> **硬约束**：除 `theme.ts` 与海报 Canvas 绘制层外，UI 组件与屏幕文件不得硬编码界面颜色；生产代码保持 **零 SVG**（`react-native-svg` 已全部移除）。
+> **硬约束**：除 `theme.ts` 与海报 Canvas 绘制层外，UI 组件与屏幕文件不得硬编码界面颜色；生产代码保持 **零 SVG**（`react-native-svg` 已全部移除并卸载依赖）。
 
 ---
 
@@ -109,7 +109,7 @@
 ### 5.2 雕塑浮层组件与优雅交互规范（v0.4.0）
 
 - **零 SVG 渲染引擎**：`Character.tsx` 与 `Portrait.tsx` 完全移除 `react-native-svg`，改用原生 `View` / `Image` / `Animated.View` + `head_*.png` 羽化图层，保持全端零 SVG 依赖。
-- **指标条（[`MetricStrip.tsx`](../mobile/src/components/MetricStrip.tsx)）**：圆角浅灰玫瑰底 + 竖向细线分割 + 等宽数字，用于 `JourneyScreen`（4 列成长数据）、`WardrobeScreen`、`OutfitDetailScreen`、`SubscriptionScreen`、`CustomizationWizardScreen` 预览卡与 `GrowthModal`。
+- **指标条（[`MetricStrip.tsx`](../mobile/src/components/MetricStrip.tsx)）**：圆角浅灰玫瑰底 + 竖向细线分割 + 等宽数字，用于 `JourneyScreen`（4 列成长数据）、`WardrobeScreen`、`OutfitDetailScreen`、`SubscriptionScreen`、`CustomizationWizardScreen` 预览卡、`GrowthModal` 与 `StudyPanel`。
 - **悬浮胶囊底栏（[`SculptedDock.tsx`](../mobile/src/components/SculptedDock.tsx)）**：曜石黑浮层胶囊 + 烟粉玫瑰激活态，挂载于 `WardrobeScreen` 与 `JourneyScreen` 总览页（聊天页保留键盘输入空间不叠加底栏）。
 - **滑动试穿与语音切入**：`WardrobeScreen` 支持横向分页滑动试穿、缩放透明度插值、左右半透箭头与圆形单品缩略图联动；`VoiceCallScreen` 采用 `fade_from_bottom` 转场、弹性进出场动效（兼容减弱动态效果）、同心圆呼吸光环与 5 柱声波指示条。
 
@@ -117,6 +117,11 @@
 
 - **次级页面与弹窗收口**：`SubscriptionScreen` 采用全出血头图 + 悬浮毛玻璃 `‹` 与心动值胶囊 + 30px 曲面底页 + 3 列 `MetricStrip` + 无边框色阶方案卡（`eternal_vow` 使用曜石黑描边与 `premium` CTA）；`CustomizationWizardScreen` 增加毛玻璃圆形返回、200ms 淡入上移步进动画（尊重减弱动态效果）、曜石黑激活胶囊、4px 烟粉玫瑰性格进度条及 4 列 `MetricStrip` 预览卡；`GrowthModal`、`ShareCardModal`、`LifePanel`、`GrowthDashboardPanel`、`Collection` 统一柔雾奶白色阶与 `‹` 返回符号。
 - **核心微交互**：`LoginScreen` 切换搭档/语种时增加 200ms 交叉缩放过渡与 4 柱动态声波试听条；`WardrobeScreen` 在 ≤ 4 套单品且无初始项时改为等分 4 列圆形缩略图避免 390px 裁切；`ChatScreen` `语音通话` 按钮内置 4 柱白色微声波，底部弹窗补齐 iOS grabber 抓手与 `radius.sheet` / `shadows.sheet`。
+
+### 5.4 审计收口与长双向养成界面（v0.6.0）
+
+- **双向养成面板（[`MutualBondPanel.tsx`](../mobile/src/components/MutualBondPanel.tsx)）**：沿用零 SVG 雕塑浮层规范——包含 `MutualLink` 入口卡、3 列 `MetricStrip`（`表达力` / `陪伴节奏` / `共鸣度`）、动态气候胶囊与 `mirrorNote`、可无限循环的三轨约定卡与 3 段进度条、匿名可选 `同频微光广场`（EN/JA/KO 筛选与 `同频共鸣`）。
+- **彻底卸载 SVG 与暖米色收敛**：`mobile/package.json` 已卸载 `react-native-svg`；`Scenery.tsx`、`Collection.tsx`、`poster.ts` 残留暖米白遮罩全部统一为 `rgba(250, 247, 248, ...)`；`StudyPanel` 改用 `MetricStrip`；`Timeline.tsx` 与 `Reminders.tsx` 选中胶囊统一使用 `colors.appleDark`；`CustomizationWizardScreen.tsx` 窄屏合并为统一单滚动流（`narrowScroll`）。
 
 ---
 

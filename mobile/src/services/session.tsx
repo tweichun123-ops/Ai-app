@@ -37,12 +37,12 @@ function extractProfile(next: Login): CustomizationProfile | null {
 }
 
 export function SessionProvider({ children }: PropsWithChildren) {
-  const [login, setLogin] = useState<Login | null>(() => loadSession());
+  const [initialSession] = useState<Login | null>(() => loadSession());
+  const [login, setLogin] = useState<Login | null>(initialSession);
   const [expired, setExpired] = useState(false);
-  const [profile, setProfile] = useState<CustomizationProfile | null>(() => {
-    const restored = loadSession();
-    return restored ? extractProfile(restored) : null;
-  });
+  const [profile, setProfile] = useState<CustomizationProfile | null>(() => (
+    initialSession ? extractProfile(initialSession) : null
+  ));
   const [hearts, setHearts] = useState(0);
   const [isVip, setIsVip] = useState(false);
   const [experiments, setExperiments] = useState<Record<string, 'control' | 'treatment'>>({});

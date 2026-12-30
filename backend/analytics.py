@@ -34,6 +34,7 @@ ENGAGEMENT_EVENTS = (
     "journey_step_passed",
     "spaced_review_completed",
     "date_completed",
+    "mutual_ritual_completed",
 )
 
 RETENTION_EVENTS = (
@@ -42,6 +43,7 @@ RETENTION_EVENTS = (
     "journey_completed",
     "spaced_review_completed",
     "date_completed",
+    "mutual_ritual_completed",
 )
 
 PUBLIC_PRELOGIN_EVENTS = frozenset({

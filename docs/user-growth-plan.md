@@ -77,13 +77,23 @@
 | `date_pacing_guard` | 0%（灰度开关） | 对巴黎/海边约会增加 3 天 / 7 天陪伴门槛，可防止 Day 1 速通并抬升 7 留 | D7 留存 / `WAEC` | 约会完成率、差评/流失率 |
 | `vip_value_anchor` | 50% | 在「深情守护」卡片突出年付节省额与衣橱打包价值能提高试用和订阅 | `vip_trial_activated` / `vip_subscribed` | 付费墙退出率 |
 
-## 5. 看板与验收方式
+## 5. 长期双向养成与非线性事件（v0.6.0）
+
+详见 [`docs/bidirectional-nurturing-architecture.md`](bidirectional-nurturing-architecture.md)。新增标准事件：
+
+| 阶段 | 事件名 | 触发时机 | 关键用途 |
+| --- | --- | --- | --- |
+| Retention | `mutual_ritual_completed` | 完成每日双向共同约定打卡（纳入 WAEC 与留存统计） | 衡量无限周期双向养成参与度 |
+| Acquisition / Referral | `community_echo_posted` | 用户显式勾选匿名分享至「同频微光广场」（服务端自动脱敏长数字） | 衡量 UGC 表达意愿 |
+| Retention | `community_echo_resonated` | 对广场内某条微光点击「同频共鸣」 | 衡量轻社交联结度 |
+
+## 6. 看板与验收方式
 
 1. **后端接口**：
    - `GET /api/users/{user_id}/growth/config`：返回实验分桶、钱包余额、邀请概览、VIP 状态与是否游客。
-   - `GET /api/users/{user_id}/growth/dashboard?days=14`：返回 `totals`、`active`（DAU / WAU / WAEC）、6 步漏斗转化率、`viral`（分享卡数 / 邀请转化 / 预估 K 因子）以及各实验分桶曝光与转化对比。
+   - `GET /api/users/{user_id}/growth/dashboard?days=14`：返回 `totals`、`active`（DAU / WAU / WAEC）、6 步漏斗转化率、`viral`（分享卡数 / 邀请转化 / 预估 K 因子）以及各实验分桶曝光与转化对比。**权限保护**：仅在演示模式（`NEXIS_DEMO_DASHBOARD=1` 或 `NEXIS_DEMO_OTP=1`）或携带匹配 `NEXIS_ADMIN_KEY` 的 `X-Admin-Key` 请求头时放行，其余情况返回 `403`。
 2. **App 内查看**：
-   - 在聊天页顶部打开「邀请/增长」弹窗，切换至「增长看板」标签页即可实时刷新指标。
+   - 在聊天页「聊天设置」底部入口打开「增长数据看板（演示）」。
 3. **自动化回归**：
    ```sh
    python3 -m unittest discover -s backend -v

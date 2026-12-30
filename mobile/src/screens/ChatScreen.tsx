@@ -24,20 +24,50 @@ import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
 type Panel = 'memory' | 'bond' | 'settings' | 'timeline' | 'mood' | 'portrait' | 'growth' | 'dashboard';
-const starters = [
-  ['今天的心情', 'I had a long day at work.'],
-  ['咖啡馆', 'Can I get an iced latte?'],
-  ['练习纠错', 'I go to school yesterday.'],
-  ['周末计划', 'What should we do this weekend?'],
-  ['回忆一下', 'What do you remember about me?'],
-];
+const startersByLang: Record<string, [string, string][]> = {
+  'en-US': [
+    ['今天的心情', 'I had a long day at work.'],
+    ['咖啡馆', 'Can I get an iced latte?'],
+    ['练习纠错', 'I go to school yesterday.'],
+    ['周末计划', 'What should we do this weekend?'],
+    ['回忆一下', 'What do you remember about me?'],
+  ],
+  'ja-JP': [
+    ['今天的心情', '今日は少し疲れました。'],
+    ['咖啡馆', 'アイスラテを一つお願いします。'],
+    ['练习纠错', 'コーヒーを飲みますください。'],
+    ['周末计划', '今度の週末はどこに行きたい？'],
+    ['回忆一下', '私のことで何を覚えていますか？'],
+  ],
+  'ko-KR': [
+    ['今天的心情', '오늘 일이 조금 많아서 피곤했어요.'],
+    ['咖啡馆', '아이스 라떼 한 잔 주세요.'],
+    ['练习纠错', '아이스 라떼 주세요해요.'],
+    ['周末计划', '이번 주말에 뭐 할까?'],
+    ['回忆一下', '나에 대해 기억하는 거 있어?'],
+  ],
+};
 
-const topics = [
-  ['一起旅行', 'Where should we go on our next trip?'],
-  ['工作小事', 'Can we practice a client meeting together?'],
-  ['最近的压力', 'I feel stressed. Can we talk about it?'],
-  ['未来的愿望', 'What is one dream you want to pursue?'],
-];
+const topicsByLang: Record<string, [string, string][]> = {
+  'en-US': [
+    ['一起旅行', 'Where should we go on our next trip?'],
+    ['工作小事', 'Can we practice a client meeting together?'],
+    ['最近的压力', 'I feel stressed. Can we talk about it?'],
+    ['未来的愿望', 'What is one dream you want to pursue?'],
+  ],
+  'ja-JP': [
+    ['一起旅行', '次の旅行はどこに行きたい？'],
+    ['工作小事', '会議の日本語を一緒に練習してくれる？'],
+    ['最近的压力', '少しストレスを感じているんだ。話を聞いてくれる？'],
+    ['未来的愿望', 'これから叶えてみたいことは何？'],
+  ],
+  'ko-KR': [
+    ['一起旅行', '다음 여행은 어디로 가면 좋을까?'],
+    ['工作小事', '회사 회의 표현을 같이 연습해 볼래?'],
+    ['最近的压力', '요즘 스트레스를 조금 받았어. 얘기 좀 들어줄래?'],
+    ['未来的愿望', '앞으로 꼭 해보고 싶은 일이 있어?'],
+  ],
+};
 
 function Link({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
@@ -222,6 +252,9 @@ export function ChatScreen({ navigation }: Props) {
     <Link label="收起" onPress={() => act('dismiss')} />
   </View>;
 
+  const langKey = profile?.language || 'en-US';
+  const starters = startersByLang[langKey] || startersByLang['en-US'];
+  const topics = topicsByLang[langKey] || topicsByLang['en-US'];
   const prompts = [...topics.slice(0, (bond?.level || 1) - 1).reverse(), ...starters];
   const fraction = bond && bond.nextAt ? (bond.points - bond.start) / (bond.nextAt - bond.start) : 1;
   const warning = !!error && <View style={s.row}>
@@ -433,7 +466,7 @@ export function ChatScreen({ navigation }: Props) {
                 {data?.relationship && <Text style={s.note}>与他的关系 · {data.relationship.stage} {data.relationship.points} 点。进入「双人旅程 → 关系」查看心意和下一阶段。</Text>}
                 <Text style={s.blush}>默契度 · Lv.{bond.level} {bond.label} · {bond.points} 分</Text>
                 <Text style={s.speech}>{bond.nextAt ? `再积累 ${bond.nextAt - bond.points} 分就到「${bond.nextLabel}」` : '已达到最高等级'}</Text>
-                <Text style={s.note}>今日已获得 {bond.earned} / {bond.limit} 分。不同消息加 2 分，至少两个字母、汉字或数字，含连续外语字母再加 1 分。重复消息不加分，漏练不扣分。</Text>
+                <Text style={s.note}>今日已获得 {bond.earned} / {bond.limit} 分。不同消息加 2 分，至少两个字母、汉字或数字，含连续英/日/韩外语表达再加 1 分。重复消息不加分，漏练不扣分。</Text>
                 {bond.nextAt && <Text style={s.blush}>下一级解锁「{topics[bond.level - 1][0]}」话题</Text>}
                 <Text style={s.note}>初识 0 · 熟悉 10 · 默契 30 · 知心 80 · 挚友 180</Text>
                 <Text style={s.note}>双人旅程 · 已练 {data?.practiced} 句。旅程进度和默契度分开记录，答错不扣分。</Text>
