@@ -15,6 +15,7 @@ import growth
 import hero
 import life
 import storage
+import vocabulary
 from models import generate_id, now_iso
 
 STAGES = [(0, "初识"), (10, "熟悉"), (30, "默契"), (80, "知心"), (180, "挚友")]
@@ -163,8 +164,12 @@ def send(state, persona, body, user_id=None):
 _user_locks = [threading.RLock() for _ in range(128)]
 
 
+def user_lock(user_id):
+    return _user_locks[hash(user_id) % len(_user_locks)]
+
+
 def handle(user, persona, worn, action, body):
-    with _user_locks[hash(user.user_id) % len(_user_locks)]:
+    with user_lock(user.user_id):
         if action != "journey":
             return _handle(user, persona, worn, action, body)
         with storage.transaction() as db:
@@ -191,6 +196,16 @@ def _handle(user, persona, worn, action, body):
         if type(offset) is int and -720 <= offset <= 840:
             state["tzOffset"] = offset
     current_day = today(state.get("tzOffset", 480))
+    if action == "vocabulary":
+        if body.get("sessionId") != state["sessionId"]:
+            return 409, {"message": "请先打开当前聊天"}
+        try:
+            result = vocabulary.change(state, body, current_day)
+        except ValueError as error:
+            return 400, {"message": str(error)}
+        if body.get("op") != "list":
+            storage.save_chat(user.user_id, state)
+        return 200, {"data": result}
     companion.initialize(state)
     record = hero.current(state, persona)
     phase = album.relationship(record)
@@ -219,13 +234,19 @@ def _handle(user, persona, worn, action, body):
     bond = progress(state)
     if action != "session":
         storage.save_chat(user.user_id, state)
+    # Enrich only the response. Never send the glossary or book to the model.
+    messages = [dict(m, words=vocabulary.extract(m["text"])) for m in state["messages"]]
+    if action == "send":
+        by_id = {m["messageId"]: m for m in messages}
+        extra = {name: by_id[m["messageId"]] for name, m in extra.items()}
     config = coach.provider()
     pacing_guard = analytics.variant(user.user_id, "date_pacing_guard") == "treatment"
     return 200, {"data": {
         **extra, "userId": user.user_id, "sessionId": state["sessionId"], "createdAt": state["createdAt"],
         "companion": {"name": persona.avatar_name, "language": persona.language,
                       "personaId": persona.persona_id, "accent": persona.accent, "worn": worn},
-        "messages": state["messages"], "memories": state["memories"], "bond": {**bond, "gain": gain},
+        "messages": messages, "memories": state["memories"],
+        "vocabulary": vocabulary.summary(state, current_day), "bond": {**bond, "gain": gain},
         "practiced": sum(item["completed"] for item in state.get("journeys", {}).values()),
         "scene": hero.current(state, persona).get("scene"),
         "relationship": extra.get("growth", {}).get("relationship", phase),

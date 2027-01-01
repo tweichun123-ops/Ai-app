@@ -16,6 +16,7 @@ import uuid
 import analytics
 import bond
 import chat
+import vocabulary
 import companion
 import economy
 import push
@@ -227,42 +228,6 @@ class MockAIImageClient:
         }
 
 
-MCP_VOCAB_LEXICON = {
-    "kawaii": {"meaning": "可爱", "lang": "ja", "type": "slang"},
-    "yabai": {"meaning": "糟了/好厉害(语境)", "lang": "ja", "type": "slang"},
-    "推し": {"meaning": "最喜欢的偶像/人", "lang": "ja", "type": "vocab"},
-    "대박": {"meaning": "太棒了/厉害", "lang": "ko", "type": "slang"},
-    "힐링": {"meaning": "治愈/放松", "lang": "ko", "type": "vocab"},
-    "갓생": {"meaning": "自律充实的生活", "lang": "ko", "type": "slang"},
-    "설레": {"meaning": "心动/期待", "lang": "ko", "type": "vocab"},
-    "화이팅": {"meaning": "加油", "lang": "ko", "type": "slang"},
-    "lit": {"meaning": "超棒/很嗨", "lang": "en", "type": "slang"},
-    "salty": {"meaning": "酸了/不爽", "lang": "en", "type": "slang"},
-    "rizz": {"meaning": "魅力/撩人能力", "lang": "en", "type": "slang"},
-}
-
-
-class Vocabulary:
-    @staticmethod
-    def extract_vocab(*, text: str) -> list[dict]:
-        lowered = text.lower()
-        results = []
-        for term, meta in MCP_VOCAB_LEXICON.items():
-            if term in text or term in lowered:
-                results.append({"term": term, **meta})
-        # very simple english token catch-all
-        for token in re.findall(r"[A-Za-z]{4,}", text):
-            t = token.lower()
-            if t in MCP_VOCAB_LEXICON:
-                continue
-            if t in {"really", "maybe", "today", "smile", "study"}:
-                results.append({"term": t, "meaning": "常见口语词", "lang": "en", "type": "vocab"})
-        # de-dup
-        uniq = {}
-        for row in results:
-            uniq[row["term"]] = row
-        return list(uniq.values())
-
 def iso_after(minutes: int) -> str:
     return (_utc_now() + timedelta(minutes=minutes)).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -456,6 +421,7 @@ class JsonHandler(BaseHTTPRequestHandler):
                 "chat/journey": self.handle_chat,
                 "chat/messages": self.handle_chat,
                 "chat/remember": self.handle_chat,
+                "chat/vocabulary": self.handle_chat,
                 "chat/forget": self.handle_chat,
                 "chat/clear": self.handle_chat,
                 "chat/preferences": self.handle_chat,
@@ -1161,7 +1127,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         if status == 200 and action == "clear":
             with STATE_LOCK:
                 CALL_SESSIONS_BY_USER.pop(user.user_id, None)
-        if status == 200:
+        if status == 200 and action != "vocabulary":
             result["data"]["companion"]["imageUrl"] = resolve_companion_image(persona)
         self._send(status, result)
 
@@ -1309,7 +1275,9 @@ class JsonHandler(BaseHTTPRequestHandler):
                     owner=_session.session_id, transport="device-speech")
         with STATE_LOCK:
             CALL_SESSIONS_BY_USER[user.user_id] = call
-        self._send(200, {"data": {"sessionId": call["sessionId"], "startedAt": call["startedAt"]}})
+        self._send(200, {"data": {"sessionId": call["sessionId"], "startedAt": call["startedAt"],
+                                  "autoWords": state.get("prefs", {}).get("autoWords", True),
+                                  "saved": list(state.get("wordbook", {}))}})
 
     def handle_call_stream_turn(self, path: str):
         user, login = self._require_user_auth(path)
@@ -1330,7 +1298,7 @@ class JsonHandler(BaseHTTPRequestHandler):
             if previous:
                 if previous["userTranscript"] != str(body.get("transcript", "")).strip():
                     return self._send(409, {"message": "通话轮次编号已使用"})
-                return self._send(200, {"data": {"turn": previous}})
+                return self._send(200, {"data": {"turn": previous, "newVocab": previous["words"]}})
             call_session_id = call["sessionId"]
             chat_id = call["chatId"]
             persona = self._get_or_create_persona(user)
@@ -1346,10 +1314,11 @@ class JsonHandler(BaseHTTPRequestHandler):
         turn = dict(turnId=msg["messageId"], clientId=client_id, userTranscript=msg["text"],
                     assistantReply=reply["text"], translation=reply["translation"], mood=msg.get("mood"),
                     correction=msg["correction"], engine=reply["engine"], isFinal=True, createdAt=now_iso())
-        vocab = Vocabulary.extract_vocab(text=msg["text"] + " " + reply["text"])
+        vocab = turn["words"] = vocabulary.turn_words(msg, reply)
         with STATE_LOCK:
             current_call = CALL_SESSIONS_BY_USER.get(user.user_id)
-            if current_call and current_call["sessionId"] == call_session_id:
+            if (current_call and current_call["sessionId"] == call_session_id
+                    and not any(t["clientId"] == client_id for t in current_call["turns"])):
                 current_call["turns"].append(turn)
                 current_call["vocabTimeline"].extend({**item, "turnId": turn["turnId"], "capturedAt": now_iso()} for item in vocab)
         self._send(200, {"data": {"turn": turn, "newVocab": vocab}})
@@ -1364,7 +1333,7 @@ class JsonHandler(BaseHTTPRequestHandler):
                 return self._send(404, {"message": "通话会话不存在"})
             uniq = {}
             for row in session.get("vocabTimeline", []):
-                uniq[row["term"]] = {"term": row["term"], "meaning": row["meaning"], "lang": row["lang"], "type": row["type"]}
+                uniq[row["key"]] = {"term": row["term"], "meaning": row["meaning"], "lang": row["lang"], "type": row["type"]}
             session_id = session["sessionId"]
 
         self._send(200, {"data": {"sessionId": session_id, "items": list(uniq.values()), "count": len(uniq)}})
@@ -1399,18 +1368,22 @@ class JsonHandler(BaseHTTPRequestHandler):
             ended_at = session["endedAt"]
             turns_count = len(session["turns"])
         if should_record:
-            state = storage.load_chat(user.user_id)
-            if state and state["sessionId"] == chat_id:
-                seconds = max(0, int((_utc_now() - _parse_iso8601(started_at)).total_seconds()))
-                companion.add_event(state, dict(id=session_id, kind="call", at=ended_at,
-                                                seconds=seconds, turns=turns_count))
-                storage.save_chat(user.user_id, state)
-                analytics.track(
-                    "voice_call_completed",
-                    user_id=user.user_id,
-                    props={"seconds": seconds, "turns": turns_count},
-                )
+            with chat.user_lock(user.user_id):
+                self._record_call(user, chat_id, session_id, started_at, ended_at, turns_count)
         self._send(200, {"data": {"sessionId": session_id, "status": "ended", "endedAt": ended_at}})
+
+    def _record_call(self, user, chat_id, session_id, started_at, ended_at, turns_count):
+        state = storage.load_chat(user.user_id)
+        if state and state["sessionId"] == chat_id:
+            seconds = max(0, int((_utc_now() - _parse_iso8601(started_at)).total_seconds()))
+            companion.add_event(state, dict(id=session_id, kind="call", at=ended_at,
+                                            seconds=seconds, turns=turns_count))
+            storage.save_chat(user.user_id, state)
+            analytics.track(
+                "voice_call_completed",
+                user_id=user.user_id,
+                props={"seconds": seconds, "turns": turns_count},
+            )
 
     def handle_main_tabs(self):
         self._send(

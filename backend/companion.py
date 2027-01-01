@@ -53,7 +53,7 @@ def timeline(state, milestones=()):
 
 def change(state, action, body):
     if action == "preferences":
-        for key in ("mood", "greetings"):
+        for key in ("mood", "greetings", "autoWords"):
             if key in body:
                 if type(body[key]) is not bool:
                     raise ValueError("偏好需要开关值")

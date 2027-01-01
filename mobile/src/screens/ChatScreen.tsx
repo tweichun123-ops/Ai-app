@@ -1,3 +1,5 @@
+import { BookPanel, WordHints } from '../components/WordBook';
+import { BookAction, WordBook, WordSummary } from '../types/chat';
 import { Reminders } from '../components/Reminders';
 import { GrowthDashboardPanel } from '../components/GrowthDashboardPanel';
 import { GrowthModalContent } from '../components/GrowthModal';
@@ -23,7 +25,7 @@ import { ChatAction, ChatMessage, Conversation, Memory, Mood, moods, ShareCard }
 import { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
-type Panel = 'memory' | 'bond' | 'settings' | 'timeline' | 'mood' | 'portrait' | 'growth' | 'dashboard';
+type Panel = 'book' | 'memory' | 'bond' | 'settings' | 'timeline' | 'mood' | 'portrait' | 'growth' | 'dashboard';
 const startersByLang: Record<string, [string, string][]> = {
   'en-US': [
     ['今天的心情', 'I had a long day at work.'],
@@ -78,8 +80,8 @@ function Link({ label, onPress, disabled = false }: { label: string; onPress: ()
   );
 }
 
-function Bubble({ message: m, remember, practice, saved, pinned, pin, changeMood }: {
-  pinned: boolean; pin: () => void; changeMood?: () => void;
+function Bubble({ message: m, hints, remember, practice, saved, pinned, pin, changeMood }: {
+  hints: React.ReactNode; pinned: boolean; pin: () => void; changeMood?: () => void;
   message: ChatMessage; remember: () => void; practice: (text: string) => void; saved: boolean;
 }) {
   const [translate, setTranslate] = useState(false);
@@ -99,6 +101,7 @@ function Bubble({ message: m, remember, practice, saved, pinned, pin, changeMood
         {m.engine === 'fallback' && <Text style={s.tiny}>离线回复</Text>}
         {m.engine === 'memory' && <Text style={s.tiny}>来自记忆本</Text>}
       </View>
+      {hints}
       {fix && (
         <View style={s.fix}>
           <Text style={s.fixTitle}>表达建议</Text>
@@ -119,6 +122,7 @@ export function ChatScreen({ navigation }: Props) {
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
+  const [book, setBook] = useState<WordBook>();
   const [panel, setPanel] = useState<Panel>();
   const [note, setNote] = useState('');
   const [editing, setEditing] = useState<string>();
@@ -224,6 +228,32 @@ export function ChatScreen({ navigation }: Props) {
     }
   }
 
+  async function words(action: BookAction | { op: 'save'; key: string; messageId: string }) {
+    if (!data || busy || lock.current) return false;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const sessionId = data.sessionId;
+      let vocabulary: WordSummary;
+      if (action.op === 'save') {
+        vocabulary = await api.saveWord(sessionId, action.messageId, action.key);
+      } else {
+        const result = await api.wordBook(sessionId, action);
+        setBook(result);
+        vocabulary = { saved: result.saved, due: result.due };
+      }
+      setData(prev => prev?.sessionId === sessionId ? { ...prev, vocabulary } : prev);
+      return true;
+    } catch (e) {
+      setError(errorText(e));
+      return false;
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+
   function send() {
     const text = draft.trim();
     if (!text || busy || !data || lock.current) return;
@@ -263,6 +293,7 @@ export function ChatScreen({ navigation }: Props) {
   </View>;
   const engine = useModel ? data?.localModel ? '本地模型' : '联网对话' : '离线练习';
   const panelTitles: Record<Panel, string> = {
+    book: '生词本',
     memory: '记忆本',
     bond: '对话默契',
     settings: '聊天设置',
@@ -371,8 +402,11 @@ export function ChatScreen({ navigation }: Props) {
             </View>
           )}
           {data && data.messages.length === 1 && greeting}
-          {data?.messages.map(m => (
+          {data?.messages.map((m, index) => (
             <Bubble key={m.messageId} message={m} saved={data.memories.some(note => note.text === m.text)}
+              hints={<WordHints words={m.words || []} compact={data.prefs.autoWords === false || index < data.messages.length - 2}
+                saved={data.vocabulary?.saved || []} busy={busy}
+                save={word => words({ op: 'save', messageId: m.messageId, key: word.key })} />}
               pinned={data.timeline.some(item => item.id === m.messageId)}
               pin={() => act('pin', { messageId: m.messageId })}
               changeMood={data.prefs.mood ? () => open('mood', '', m.messageId) : undefined}
@@ -389,6 +423,12 @@ export function ChatScreen({ navigation }: Props) {
         <View style={s.composer}>
           <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 8 }}>
+            <Pressable accessibilityRole="button" disabled={busy || !data} style={[s.chip, { backgroundColor: colors.primarySoft }]}
+              onPress={() => { open('book'); setBook(undefined); void words({ op: 'list' }); }}>
+              <Text style={[s.chipText, { color: colors.primaryText }]}>
+                {data?.vocabulary?.due ? '生词本 · 待复习 ' + data.vocabulary.due : '生词本'}
+              </Text>
+            </Pressable>
             {prompts.map(([label, value]) => (
               <Pressable key={label} style={({ pressed }) => [s.chip, pressed && !busy && pressFeedback]}
                 disabled={busy} onPress={() => fill(value)}>
@@ -418,6 +458,9 @@ export function ChatScreen({ navigation }: Props) {
             </View>
             {warning}
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
+              {panel === 'book' && (book
+                ? <BookPanel book={book} language={langKey} update={words} busy={busy} />
+                : busy && <Text style={s.note}>正在打开生词本…</Text>)}
               {panel === 'growth' && (
                 <GrowthModalContent
                   onChanged={() => setRetry(n => n + 1)}
@@ -481,6 +524,10 @@ export function ChatScreen({ navigation }: Props) {
                     : '当前使用本地话题和常见外语表达建议规则。用 --local-ai 启动预览可开启模型对话。'}</Text>
                   {!!data?.modelHost && <Link label={useModel ? '切换到离线练习' : '启用模型对话'} onPress={() => setModel(!useModel)} />}
                   <View style={s.rule} />
+                  <Text style={s.note}>在最新消息和通话字幕下显示词义。关闭后仍可点「查看词汇」。</Text>
+                  <Link label={data?.prefs.autoWords === false ? '开启自动释义' : '关闭自动释义'}
+                    onPress={() => act('preferences', { autoWords: data?.prefs.autoWords === false })} />
+                  <View style={s.rule} />
                   <Text style={s.note}>心情提示来自文字和语音转写，可点消息下方的心情修改。关闭会移除历史标记。</Text>
                   <Link label={data?.prefs.mood ? '关闭心情提示' : '开启心情提示'}
                     onPress={() => act('preferences', { mood: !data?.prefs.mood })} />
@@ -499,7 +546,7 @@ export function ChatScreen({ navigation }: Props) {
                   <Text style={s.sectionLabel}>搭档与记录</Text>
                   <Link label="调整搭档" onPress={() => { open(); navigation.navigate('EditCompanion'); }} />
                   <Text style={s.tiny}>本地表达建议只覆盖部分常见语法，未提示不代表完全正确。</Text>
-                  <Text style={s.tiny}>本机保留最近 40 轮对话。清空后无法恢复，记忆本、默契度和共同回忆会保留。已收藏的原文可在共同回忆中移除。</Text>
+                  <Text style={s.tiny}>本机保留最近 40 轮对话。清空后无法恢复，记忆本、生词本及其原句、默契度和共同回忆会保留。已收藏的原文可在共同回忆中移除。</Text>
                   <View style={s.row}>
                     <Link disabled={busy} label={confirm === 'clear' ? '确认清空对话' : '清空对话'}
                       onPress={() => confirm === 'clear' ? act('clear') : setConfirm('clear')} />

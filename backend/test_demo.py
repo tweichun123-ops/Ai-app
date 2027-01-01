@@ -325,6 +325,92 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(saved["reply"], reply["assistantMessage"]["text"])
         self.assertNotIn(saved, self.chat("unpin", pin)["timeline"])
 
+    def test_vocabulary_matches_phrases_aliases_and_boundaries(self):
+        words = app.vocabulary.extract("a little split, LIT lit! No   cap. iced coffee, 木漏れ日, 대박, 파이팅!")
+        self.assertEqual([w["term"] for w in words], ["lit", "no cap", "木漏れ日", "대박", "화이팅", "iced coffee"])
+        self.assertFalse(app.vocabulary.extract("a little split glitter"))
+        self.assertEqual(app.vocabulary.extract("推し活")[0]["term"], "推し活")
+        self.assertEqual(app.vocabulary.extract("ＹＡＢＡＩ")[0]["key"], "ja:やばい")
+        self.assertEqual(app.vocabulary.extract("Iced latte")[0]["type"], "phrase")
+
+    def test_wordbook_persistence_scope_and_review(self):
+        self.login()
+        with patch.object(app.chat, "today", return_value="2026-12-31"):
+            start = self.chat("start", {})
+            session = dict(sessionId=start["sessionId"])
+            self.assertFalse(start["vocabulary"]["saved"])
+            result = self.chat("messages", dict(text="Serendipity! No cap."))
+            msg = result["userMessage"]
+            self.assertEqual(msg["words"][0]["type"], "rare")
+            save = dict(**session, op="save", messageId=msg["messageId"], key="en:serendipity", meaning="forged")
+            self.chat("vocabulary", {**save, "key": "en:lit"}, 400)
+            self.chat("vocabulary", {**save, "messageId": "stale"}, 400)
+            self.chat("vocabulary", {**save, "key": []}, 400)
+            self.chat("vocabulary", {**save, "sessionId": "stale"}, 409)
+            saved = self.chat("vocabulary", save)
+            self.assertEqual(saved, self.chat("vocabulary", save))
+            self.assertEqual(saved["due"], 1)
+            self.assertNotIn("items", saved)
+            self.assertEqual(self.chat("session")["bond"]["points"], result["bond"]["points"])
+            cleared = self.chat("clear", session)
+            session.update(sessionId=cleared["sessionId"])
+            listing = dict(**session, op="list")
+            row = self.chat("vocabulary", listing)["items"][0]
+            self.assertEqual(row["example"], msg["text"])
+            self.assertNotEqual(row["meaning"], "forged")
+            self.assertEqual(cleared["vocabulary"], saved)
+            review = dict(**session, op="review", key=row["key"], known=True)
+            self.chat("vocabulary", {**review, "known": 1}, 400)
+            first = self.chat("vocabulary", review)
+            self.assertEqual(first["items"][0]["next"], "2027-01-01")
+            self.assertEqual(first, self.chat("vocabulary", review))
+            self.assertEqual(first["due"], 0)
+        with patch.object(app.chat, "today", return_value="2027-01-03"):
+            self.assertEqual(self.chat("vocabulary", review)["items"][0]["next"], "2027-01-05")
+        with patch.object(app.chat, "today", return_value="2027-01-05"):
+            retry = self.chat("vocabulary", {**review, "known": False})
+            self.assertEqual(retry["items"][0]["stage"], 0)
+            self.assertEqual(retry["due"], 1)
+        self.phone = "10000000002"
+        self.login()
+        other = self.chat("start", {})
+        self.assertFalse(other["vocabulary"]["saved"])
+        self.chat("vocabulary", {**save, "sessionId": other["sessionId"]}, 400)
+
+    def test_wordbook_custom_and_remove(self):
+        self.login()
+        session = dict(sessionId=self.chat("start", {})["sessionId"])
+        custom = dict(**session, op="custom", lang="en", term="  Dewdrop ", meaning="露珠")
+        for invalid in (dict(lang="xx"), dict(term=" "), dict(meaning="a"*121), dict(op="unknown")):
+            self.chat("vocabulary", {**custom, **invalid}, 400)
+        result = self.chat("vocabulary", custom)
+        self.assertEqual(result["saved"], ["en:dewdrop"])
+        self.chat("vocabulary", {**custom, "term": "DEWDROP"}, 400)
+        self.assertEqual(self.chat("vocabulary", dict(**session, op="remove", key="en:dewdrop"))["items"], [])
+
+    def test_voice_vocabulary_retry_and_save(self):
+        self.login()
+        session = dict(sessionId=self.chat("start", {})["sessionId"])
+        path = self.user + "/call/"
+        self.chat("preferences", {"autoWords": "off"}, 400)
+        self.chat("preferences", {"autoWords": False})
+        start = self.request(path + "start", session)
+        self.assertFalse(start["autoWords"])
+        self.assertEqual(start["saved"], [])
+        call = dict(sessionId=start["sessionId"])
+        body = dict(**call, clientId="t1", transcript="대박! No cap, no cap.")
+        self.request(path + "stream-turn", dict(**body, isFinal=False))
+        self.assertEqual(self.request(path + "vocab-summary")["count"], 0)
+        final = self.request(path + "stream-turn", body)
+        self.assertEqual(final, self.request(path + "stream-turn", body))
+        words = final["newVocab"]
+        self.assertEqual(len(words), self.request(path + "vocab-summary")["count"])
+        self.assertEqual(len(words), len(self.request(path + "session")["vocabTimeline"]))
+        self.assertEqual(words[0]["term"], "대박")
+        self.chat("vocabulary", dict(**session, op="save", messageId=words[0]["messageId"], key=words[0]["key"]))
+        self.request(path + "end", call)
+        self.assertEqual(self.chat("start", {})["vocabulary"]["saved"], ["ko:대박"])
+
     def test_voice_partial_final_retry_and_hangup(self):
         self.login()
         chat_id = self.chat("start", {})["sessionId"]
