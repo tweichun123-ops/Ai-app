@@ -1,9 +1,11 @@
 export type Word = {
+  origin?: 'context' | 'ai' | 'book'; due?: boolean;
   key: string; term: string; meaning: string; lang: 'en' | 'ja' | 'ko';
   type: 'vocab' | 'phrase' | 'rare' | 'slang' | 'custom';
 };
 export type WordSummary = { saved: string[]; due: number };
 export type WordBook = WordSummary & {
+  hints?: Record<string, Word[]>;
   items: (Word & { example: string; next: string; stage: number })[];
   today: string;
 };
@@ -38,7 +40,7 @@ export type Conversation = {
   practiced: number;
   scene: SceneKey | null;
   sessionId: string;
-  prefs: { mood: boolean; greetings: boolean; autoWords?: boolean };
+  prefs: { mood: boolean; greetings: boolean; autoWords?: boolean; reuseWords?: boolean };
   welcome: { day: string; text: string; share?: {
     title: string; text: string; number: number | null;
   } | null } | null;

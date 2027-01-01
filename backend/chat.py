@@ -14,6 +14,7 @@ import companion
 import growth
 import hero
 import life
+import practice
 import storage
 import vocabulary
 from models import generate_id, now_iso
@@ -136,12 +137,29 @@ def send(state, persona, body, user_id=None):
     recent = messages[state["contextStart"]:][-8:]
     notes = relevant_notes(state["memories"], text)
     mood = companion.detect(text) if state["prefs"]["mood"] else None
-    reply, translation, fix, engine = activity.answer(text, status, persona.language) or coach.respond(
-        persona, text, notes, recent, tone, len(messages) // 2, body.get("useModel") is True, mood)
+    activity_reply = activity.answer(text, status, persona.language)
+    use_model = body.get("useModel") is True
+    suggestion = None
+    if activity_reply:
+        reply, translation, fix, engine = activity_reply
+        glosses = {}
+    else:
+        if not mood and not coach.asks_about_memory(text):
+            suggestion = practice.choose(state, persona.language, text, today(state.get("tzOffset", 480)),
+                                         use_model and coach.provider() is not None)
+        reply, translation, fix, engine, glosses = coach.respond(
+            persona, text, notes, recent, tone, len(messages) // 2, use_model, mood, suggestion)
     user = dict(messageId=generate_id("msg"), role="user", text=text, clientId=turn_id,
                 createdAt=now_iso(), correction=fix, mood=mood)
     assistant = dict(messageId=generate_id("msg"), role="assistant", text=reply, translation=translation,
                      createdAt=now_iso(), engine=engine)
+    for source, message in (("user", user), ("reply", assistant)):
+        checked = vocabulary.checked_glosses(glosses.get(source), message["text"], persona.language[:2])
+        if checked:
+            message["glosses"] = checked
+    if suggestion and any(w["key"] == suggestion["key"] for w in vocabulary.extract(reply)):
+        assistant["practiceKey"] = suggestion["key"]
+        state["wordbook"][suggestion["key"]]["lastUsed"] = assistant["createdAt"]
     messages.extend([user, assistant])
     if len(messages) > MAX_TURNS * 2 + 1:
         del messages[1:3]
@@ -205,6 +223,9 @@ def _handle(user, persona, worn, action, body):
             return 400, {"message": str(error)}
         if body.get("op") != "list":
             storage.save_chat(user.user_id, state)
+            if body.get("op") != "save":
+                result["hints"] = {m["messageId"]: vocabulary.annotate(m, state["wordbook"], current_day)
+                                   for m in state["messages"]}
         return 200, {"data": result}
     companion.initialize(state)
     record = hero.current(state, persona)
@@ -234,8 +255,11 @@ def _handle(user, persona, worn, action, body):
     bond = progress(state)
     if action != "session":
         storage.save_chat(user.user_id, state)
-    # Enrich only the response. Never send the glossary or book to the model.
-    messages = [dict(m, words=vocabulary.extract(m["text"])) for m in state["messages"]]
+    messages = []
+    for m in state["messages"]:
+        item = dict(m, words=vocabulary.annotate(m, state.get("wordbook", {}), current_day))
+        item.pop("glosses", None)
+        messages.append(item)
     if action == "send":
         by_id = {m["messageId"]: m for m in messages}
         extra = {name: by_id[m["messageId"]] for name, m in extra.items()}

@@ -4,6 +4,12 @@ import { colors, radius } from '../theme/theme';
 import { BookAction, Word, WordBook } from '../types/chat';
 
 const categories = { slang: '俚语', rare: '生僻词', phrase: '短语', vocab: '词汇', custom: '自录' };
+function category(word: Word) {
+  const source = word.origin === 'ai' ? 'AI 释义' : word.origin === 'context' ? '本句义' :
+    word.origin === 'book' ? '已存义' : '';
+  return categories[word.type] + (source ? ' · ' + source : '');
+}
+
 const languages = { en: '英语', ja: '日语', ko: '韩语' };
 
 function Action({ title, onPress, active, disabled, label }: {
@@ -32,10 +38,10 @@ export function WordHints({ words, saved, busy, save, compact }: {
       const added = saved.includes(word.key);
       return <View key={word.key} style={s.hint}>
         <View style={s.detail}>
-          <Text style={s.term}><Text style={s.kind}>{categories[word.type]}   </Text>{word.term}</Text>
+          <Text style={s.term}><Text style={s.kind}>{category(word)}   </Text>{word.term}</Text>
           <Text style={s.meaning}>{word.meaning}</Text>
         </View>
-        {added ? <Text style={s.kind}>已收录</Text> :
+        {added ? <Text style={s.kind}>{word.due ? '待复习' : '已收录'}</Text> :
           <Action title="＋ 生词" label={'加入生词本 ' + word.term} disabled={busy} onPress={() => save(word)} />}
       </View>;
     })}
@@ -58,7 +64,7 @@ export function BookPanel({ book, busy, update, language }: {
   const [lang, setLang] = useState<Word['lang']>(language.startsWith('ja') ? 'ja' : language.startsWith('ko') ? 'ko' : 'en');
   const current = book.items.find(item => item.next <= book.today);
   const filtered = book.items.filter(w =>
-    [w.term, w.meaning, categories[w.type], languages[w.lang]].some(t => t.toLowerCase().includes(query.trim().toLowerCase()))
+    [w.term, w.meaning, category(w), languages[w.lang]].some(t => t.toLowerCase().includes(query.trim().toLowerCase()))
   ).reverse();
   async function grade(known: boolean) {
     if (current && await update({ op: 'review', key: current.key, known })) setRevealed(false);
@@ -79,7 +85,7 @@ export function BookPanel({ book, busy, update, language }: {
       <Action title="手动添加" active={mode === 'add'} onPress={() => setMode('add')} />
     </View>
     {mode === 'review' && (current ? <View style={s.card}>
-      <Text style={s.kind}>{languages[current.lang]}  ·  {categories[current.type]}</Text>
+      <Text style={s.kind}>{languages[current.lang]}  ·  {category(current)}</Text>
       <Text selectable style={s.head}>{current.term}</Text>
       {!!current.example && <Text selectable style={s.example}>{current.example}</Text>}
       {revealed ? <>
@@ -102,6 +108,8 @@ export function BookPanel({ book, busy, update, language }: {
       <Action title="加入生词本" active disabled={busy || !term.trim() || !meaning.trim()} onPress={add} />
     </>}
     {mode === 'list' && <>
+      {book.items.some(w => w.origin === 'ai') &&
+        <Text style={s.meaning}>AI 释义基于当时的原句，可能有误。换个语境，意思也可能不同。</Text>}
       {!book.items.length ? <Text style={s.meaning}>
         看到想记的表达，点「＋ 生词」就会连同原句一起收录。没识别到的词可以手动添加。
       </Text> : <>
@@ -110,7 +118,7 @@ export function BookPanel({ book, busy, update, language }: {
         <Text style={s.meaning}>清空聊天后仍保留已收录的词和原句。移除词条会一并删除原句和复习进度。</Text>
         {!filtered.length && <Text style={s.meaning}>没有匹配的词条。</Text>}
         {filtered.slice(0, limit).map(row => <View key={row.key} style={s.card}>
-          <Text style={s.kind}>{languages[row.lang]}  ·  {categories[row.type]}</Text>
+          <Text style={s.kind}>{languages[row.lang]}  ·  {category(row)}</Text>
           <Text selectable style={s.term}>{row.term}</Text>
           <Text selectable style={s.meaning}>{row.meaning}</Text>
           {!!row.example && <Text selectable style={s.example}>{row.example}</Text>}

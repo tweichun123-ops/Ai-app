@@ -192,7 +192,7 @@
 
 ### 生词本与自动释义
 
-聊天消息的 `words` 按俚语、生僻词优先展示。每项包含 key、term、lang、type、meaning。通话词条还带原消息 messageId。聊天响应的 `vocabulary` 包含已收录键 saved 和到期数 due。向 chat/preferences 提交布尔值 autoWords 可调整默认展开方式。
+聊天消息的 `words` 优先展示本轮复用词、到期词和本句释义。每项包含 key、term、lang、type、meaning。通话词条还带原消息 messageId。聊天响应的 `vocabulary` 包含已收录键 saved 和到期数 due。向 chat/preferences 提交布尔值 autoWords 可调整默认展开方式。
 
 `POST /api/users/{user_id}/chat/vocabulary` 要求账号登录令牌与当前**聊天** sessionId（通话时也使用聊天 ID）。请求字段如下。
 
@@ -204,7 +204,9 @@
 | review | key、known | true 顺延到期日，false 重置间隔并排到队尾。未到期时不变 |
 | remove | key | 删除词条及原句和进度 |
 
-save 只返回 saved、due。其余操作另返回 today、items。每个词条包含 example、stage 和 next。生词本保存在 accounts.chat 的 wordbook 字段，旧账号默认空。只有主动收录才会保存到生词本，释义和复习进度不进入模型上下文。
+save 只返回 saved、due。其余操作另返回 today、items，修改后还可返回按消息编号索引的 hints 以刷新历史词卡。每个词条包含 example、stage 和 next。生词本保存在 accounts.chat 的 wordbook 字段，旧账号默认空。只有主动收录才会保存到生词本，生词本中的原句、释义和复习进度不作为模型提示。原有聊天历史和用户显式保存的记忆仍按原规则处理。
+
+词条可带 origin（context 表示语境规则，ai 表示经原句匹配的模型释义，book 表示此前保存的释义）和 due。内置本地模型只对有候选义的词做单项选择，最多多一次本地请求，超时 3 秒。外部模型可在一次对话响应内附加 glosses，每项包含 source（user 或 reply）、term、meaning。只持久化通过检查的词条到对应消息。chat/preferences 的布尔字段 reuseWords 独立于自动释义，默认开启。模型仅可收到当前语种的一个到期内置词作为复用建议，手动词条和词表外表达不参与主动提示。只有回复实际命中时记录 practiceKey 和该词的 lastUsed。
 
 ## 10) 远程推送订阅
 

@@ -206,7 +206,7 @@ class DemoTest(unittest.TestCase):
         recall = self.chat("messages", {"text": "What do you remember about me?"})
         self.assertIn("coffee", recall["assistantMessage"]["text"])
         self.chat("forget", {"memoryId": item["id"]})
-        with patch("coach.respond", return_value=("Hi", "你好", None, "offline")) as reply:
+        with patch("coach.respond", return_value=("Hi", "你好", None, "offline", {})) as reply:
             data = self.chat("messages", {"text": "Hello"})
             self.assertEqual(reply.call_args.args[2:4], ([], []))
             self.assertFalse(data["memories"])
@@ -410,6 +410,152 @@ class DemoTest(unittest.TestCase):
         self.chat("vocabulary", dict(**session, op="save", messageId=words[0]["messageId"], key=words[0]["key"]))
         self.request(path + "end", call)
         self.assertEqual(self.chat("start", {})["vocabulary"]["saved"], ["ko:대박"])
+
+    def test_contextual_glosses_and_personal_reencounters(self):
+        words = app.vocabulary
+        for text, key, expected in (
+            ("The party was lit!", "en:lit", "气氛"), ("I lit a candle.", "en:lit", "点燃"),
+            ("My soup is salty.", "en:salty", "咸"), ("Still salty about losing?", "en:salty", "不服气"),
+            ("やばい、遅刻しそう", "ja:やばい", "糟了"), ("ヤバい、最高！", "ja:やばい", "夸赞"),
+            ("영화 보고 싶어", "ko:보고 싶어", "作品"), ("네가 보고 싶어", "ko:보고 싶어", "想念"),
+        ):
+            entry = next(w for w in words.extract(text) if w["key"] == key)
+            self.assertIn(expected, entry["meaning"])
+            self.assertEqual(entry["origin"], "context")
+        self.assertNotIn("origin", words.extract("lit")[0])
+        self.login()
+        session = dict(sessionId=self.chat("start", {})["sessionId"])
+        self.chat("vocabulary", dict(**session, op="custom", lang="en", term="dew", meaning="露珠"))
+        self.assertFalse(self.chat("messages", dict(text="dewdrop"))["userMessage"]["words"])
+        msg = self.chat("messages", dict(text="Dew at dawn."))["userMessage"]
+        row = msg["words"][0]
+        self.assertEqual((row["origin"], row["meaning"], row["due"]), ("book", "露珠", True))
+        self.assertNotIn("example", row)
+        removed = self.chat("vocabulary", dict(**session, op="remove", key="en:dew"))
+        self.assertFalse(removed["hints"][msg["messageId"]])
+        self.assertFalse(self.chat("session")["messages"][-2]["words"])
+
+    def test_reuse_is_topical_spaced_and_does_not_grade(self):
+        self.login()
+        session = dict(sessionId=self.chat("start", {})["sessionId"])
+        msg = self.chat("messages", {"text": "Petrichor"})["userMessage"]
+        self.chat("vocabulary", dict(**session, op="save", key="en:petrichor", messageId=msg["messageId"]))
+        prompt = {"text": "It rained last night."}
+        self.chat("preferences", {"reuseWords": False})
+        self.assertNotIn("practiceKey", self.chat("messages", prompt)["assistantMessage"])
+        self.chat("preferences", {"reuseWords": True})
+        for text in ("A new book", "I'm sad about the rain", "What do you remember about me?"):
+            self.assertNotIn("practiceKey", self.chat("messages", {"text": text})["assistantMessage"])
+        first = self.chat("messages", dict(**prompt, clientId="practice"))
+        retry = self.chat("messages", dict(**prompt, clientId="practice"))
+        self.assertEqual(first["messages"], retry["messages"])
+        reply = first["assistantMessage"]
+        self.assertIn("petrichor", reply["text"])
+        self.assertEqual(reply["words"][0]["key"], "en:petrichor")
+        self.assertTrue(reply["words"][0]["due"])
+        self.assertEqual(first["vocabulary"]["due"], 1)
+        for _ in range(3):
+            self.assertNotIn("practiceKey", self.chat("messages", prompt)["assistantMessage"])
+        self.chat("vocabulary", dict(**session, op="review", key="en:petrichor", known=True))
+        self.assertNotIn("practiceKey", self.chat("messages", prompt)["assistantMessage"])
+
+    def test_reuse_multilingual_and_catalog(self):
+        practice = app.chat.practice
+        for key, (_, line, _) in practice.TOPICS.items():
+            self.assertIn(key, [w["key"] for w in app.vocabulary.extract(line)])
+        for lang, term, text in (("ja-JP", "木漏れ日", "公園へ行く"), ("ko-KR", "윤슬", "바다에 가자")):
+            item = dict(app.vocabulary.extract(term)[0], next="2027-01-01")
+            state = dict(prefs={}, messages=[], wordbook={item["key"]: item})
+            selection = practice.choose(state, lang, text, "2027-01-02", False)
+            self.assertIn(term, selection["line"][0])
+            self.assertIsNone(practice.choose(state, "en-US", text, "2027-01-02", True))
+
+    def test_ai_glosses_validate_source_persist_and_save(self):
+        self.login()
+        session = dict(sessionId=self.chat("start", {})["sessionId"])
+        env = dict(NEXIS_CHAT_URL="https://model.invalid/v1/chat/completions",
+                   NEXIS_CHAT_MODEL="test", NEXIS_LOCAL_AI="0")
+        answer = dict(reply="Did you see the lighthouse?", translation="你看到灯塔了吗？", glosses=[
+            dict(source="user", term="lit", meaning="错误的子串"),
+            dict(source="user", term="invisible", meaning="未出现"),
+            dict(source="reply", term="lighthouse", meaning="灯塔"),
+            dict(source="user", term="drizzle", meaning="毛毛雨"),
+            dict(source="user", term="little", meaning="x"*200),
+            dict(source="reply", term="see", meaning="<script>文本</script>"),
+        ])
+        with patch.dict(os.environ, **env), patch("coach.build_opener") as opener:
+            stream = opener.return_value.open.return_value.__enter__.return_value
+            stream.read.return_value = json.dumps({"choices": [{"message": {"content": json.dumps(answer)}}]}).encode()
+            body = dict(text="A little drizzle.", useModel=True, clientId="ai1")
+            turn = self.chat("messages", body)
+            self.assertEqual(turn["assistantMessage"]["engine"], "model")
+            self.assertEqual([w["term"] for w in turn["userMessage"]["words"]], ["drizzle"])
+            self.assertEqual([w["term"] for w in turn["assistantMessage"]["words"]], ["lighthouse"])
+            self.assertEqual(self.chat("messages", body)["messages"], turn["messages"])
+            self.assertEqual(opener.return_value.open.call_count, 1)
+            self.chat("vocabulary", dict(**session, op="save", messageId=turn["userMessage"]["messageId"],
+                                         key="en:drizzle", meaning="forged"))
+            row = self.chat("vocabulary", dict(**session, op="list"))["items"][0]
+            self.assertEqual((row["origin"], row["meaning"], row["example"]), ("ai", "毛毛雨", body["text"]))
+            self.assertEqual(self.chat("messages", {"text": "Drizzle!"})["userMessage"]["words"][0]["origin"], "book")
+            answer["glosses"] = {"malformed": True}
+            stream.read.return_value = json.dumps({"choices": [{"message": {"content": json.dumps(answer)}}]}).encode()
+            self.assertEqual(self.chat("messages", dict(text="hi", useModel=True))["assistantMessage"]["engine"], "model")
+
+    def test_local_sense_is_bounded_and_independent_of_dialogue(self):
+        self.login()
+        self.chat("start", {})
+        self.chat("remember", {"text": "confidential note"})
+        sentence = "We walked along the river bank."
+        model_answer = json.dumps(dict(reply="That sounds nice!", translation="听起来不错！"))
+        with patch.dict(os.environ, NEXIS_LOCAL_AI="1", NEXIS_CHAT_URL="http://127.0.0.1:8123/chat",
+                        NEXIS_CHAT_MODEL="test"), patch("coach.completion") as complete:
+            standalone = self.chat("messages", dict(text="Petrichor.", useModel=True))
+            self.assertIn("come across", standalone["assistantMessage"]["text"])
+            complete.assert_not_called()
+            complete.side_effect = ["B", model_answer]
+            turn = self.chat("messages", dict(text=sentence, useModel=True))
+            term = turn["userMessage"]["words"][0]
+            self.assertEqual((term["origin"], term["meaning"]), ("ai", "河岸"))
+            self.assertNotIn("confidential note", str(complete.call_args_list[0]))
+            self.assertEqual(complete.call_args_list[0].args[-1], 3)
+            for failure in ("C", "not an answer", TimeoutError()):
+                complete.side_effect = [failure, model_answer]
+                turn = self.chat("messages", dict(text=sentence, useModel=True))
+                self.assertEqual(turn["assistantMessage"]["engine"], "model")
+                self.assertEqual(turn["userMessage"]["words"][0]["meaning"], "银行；河岸")
+            complete.side_effect = ["A", TimeoutError()]
+            turn = self.chat("messages", dict(text="I went to the bank.", useModel=True))
+            self.assertEqual(turn["assistantMessage"]["engine"], "fallback")
+            self.assertEqual(turn["userMessage"]["words"][0]["meaning"], "银行")
+
+    def test_short_korean_words_and_whole_sentence_guard(self):
+        self.assertEqual(app.vocabulary.extract("정말 눈물이 나서 말없이 차분해졌어"), [])
+        self.assertEqual(app.vocabulary.extract("눈이 내려요")[0]["meaning"], "雪")
+        self.assertEqual(app.vocabulary.extract("사과를 먹었어")[0]["meaning"], "苹果")
+        self.assertEqual(app.vocabulary.extract("あの山は高い。")[0]["meaning"], "高度高")
+        self.assertFalse(app.vocabulary.checked_glosses(
+            [{"term": "It rained last night", "meaning": "昨晚下雨了"}], "It rained last night.", "en"))
+
+    def test_model_practice_excludes_notes_and_handles_unused_target(self):
+        self.login()
+        session = dict(sessionId=self.chat("start", {})["sessionId"])
+        msg = self.chat("messages", {"text": "A private story about petrichor."})["userMessage"]
+        self.chat("vocabulary", dict(**session, op="save", key="en:petrichor", messageId=msg["messageId"]))
+        self.chat("vocabulary", dict(**session, op="custom", term="privateword", meaning="private note", lang="en"))
+        self.chat("clear", session)
+        with patch.dict(os.environ, NEXIS_CHAT_URL="https://model.invalid/v1/chat/completions",
+                        NEXIS_CHAT_MODEL="test"), patch("coach.build_opener") as opener:
+            stream = opener.return_value.open.return_value.__enter__.return_value
+            stream.read.return_value = json.dumps({"choices": [{"message": {"content":
+                json.dumps({"reply": "How was it?", "translation": "怎么样？"})}}]}).encode()
+            resp = self.chat("messages", {"text": "It rained.", "useModel": True})
+            prompt = json.loads(opener.return_value.open.call_args.args[0].data)["messages"][0]["content"]
+            self.assertIn("petrichor", prompt)
+            for personal in ("private story", "privateword", "private note"):
+                self.assertNotIn(personal, prompt)
+            self.assertNotIn("practiceKey", resp["assistantMessage"])
+            self.assertEqual(resp["vocabulary"]["due"], 2)
 
     def test_voice_partial_final_retry_and_hangup(self):
         self.login()

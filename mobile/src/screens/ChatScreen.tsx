@@ -236,14 +236,20 @@ export function ChatScreen({ navigation }: Props) {
     try {
       const sessionId = data.sessionId;
       let vocabulary: WordSummary;
+      let hints: WordBook['hints'];
       if (action.op === 'save') {
         vocabulary = await api.saveWord(sessionId, action.messageId, action.key);
       } else {
         const result = await api.wordBook(sessionId, action);
         setBook(result);
+        hints = result.hints;
         vocabulary = { saved: result.saved, due: result.due };
       }
-      setData(prev => prev?.sessionId === sessionId ? { ...prev, vocabulary } : prev);
+      setData(prev => prev?.sessionId === sessionId ? {
+        ...prev, vocabulary, messages: hints ? prev.messages.map(m =>
+          hints?.[m.messageId] ? { ...m, words: hints[m.messageId] } : m
+        ) : prev.messages,
+      } : prev);
       return true;
     } catch (e) {
       setError(errorText(e));
@@ -520,13 +526,17 @@ export function ChatScreen({ navigation }: Props) {
                   <Text style={s.sectionLabel}>对话与偏好</Text>
                   <Text style={s.blush}>{engine}</Text>
                   <Text style={s.note}>{data?.modelHost
-                    ? `开启后，${data.modelHost} 会处理本次输入、最近 8 条上下文、搭档偏好、默契度阶段和最多 5 条相关记忆。模型回复与纠错可能有误。`
+                    ? `开启后，${data.modelHost} 会处理本次输入、最近 8 条上下文、搭档偏好、默契度阶段和最多 5 条相关记忆。模型回复、纠错和 AI 释义可能有误。`
                     : '当前使用本地话题和常见外语表达建议规则。用 --local-ai 启动预览可开启模型对话。'}</Text>
                   {!!data?.modelHost && <Link label={useModel ? '切换到离线练习' : '启用模型对话'} onPress={() => setModel(!useModel)} />}
                   <View style={s.rule} />
                   <Text style={s.note}>在最新消息和通话字幕下显示词义。关闭后仍可点「查看词汇」。</Text>
                   <Link label={data?.prefs.autoWords === false ? '开启自动释义' : '关闭自动释义'}
                     onPress={() => act('preferences', { autoWords: data?.prefs.autoWords === false })} />
+                  <View style={s.rule} />
+                  <Text style={s.note}>搭档会在合适的话题中用到待复习的词，不影响复习进度。启用模型时，每轮最多提示一个内置词，不附带生词本原句和笔记。</Text>
+                  <Link label={data?.prefs.reuseWords === false ? '开启生词复用' : '关闭生词复用'}
+                    onPress={() => act('preferences', { reuseWords: data?.prefs.reuseWords === false })} />
                   <View style={s.rule} />
                   <Text style={s.note}>心情提示来自文字和语音转写，可点消息下方的心情修改。关闭会移除历史标记。</Text>
                   <Link label={data?.prefs.mood ? '关闭心情提示' : '开启心情提示'}
