@@ -1,5 +1,8 @@
 import type { Registration, RemoteStatus } from './invites';
 import type {
+  BookAction,
+  WordBook,
+  WordSummary,
   ChatAction,
   Conversation,
   GrowthAction,
@@ -203,7 +206,11 @@ export function userApi(
         offsetMinutes: -new Date().getTimezoneOffset(),
         ...answer,
       }),
-    connect: (sessionId: string) => call<{ sessionId: string }>('call/start', { sessionId }),
+    saveWord: (sessionId: string, messageId: string, key: string) =>
+      call<WordSummary>('chat/vocabulary', { sessionId, op: 'save', messageId, key }),
+    wordBook: (sessionId: string, action: BookAction) =>
+      call<WordBook>('chat/vocabulary', { sessionId, ...action }),
+    connect: (sessionId: string) => call<{ sessionId: string; saved?: string[]; autoWords?: boolean }>('call/start', { sessionId }),
     turn: (sessionId: string, clientId: string, transcript: string, useModel: boolean) =>
       call<{ turn: VoiceTurn }>('call/stream-turn', { sessionId, clientId, transcript, useModel, isFinal: true }),
     hangUp: (sessionId: string) => call('call/end', { sessionId }),

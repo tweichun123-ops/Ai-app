@@ -1,4 +1,20 @@
+export type Word = {
+  origin?: 'context' | 'ai' | 'book'; due?: boolean;
+  key: string; term: string; meaning: string; lang: 'en' | 'ja' | 'ko';
+  type: 'vocab' | 'phrase' | 'rare' | 'slang' | 'custom';
+};
+export type WordSummary = { saved: string[]; due: number };
+export type WordBook = WordSummary & {
+  hints?: Record<string, Word[]>;
+  items: (Word & { example: string; next: string; stage: number })[];
+  today: string;
+};
+export type BookAction = { op: 'list' } | { op: 'remove'; key: string }
+  | { op: 'review'; key: string; known: boolean }
+  | { op: 'custom'; lang: Word['lang']; term: string; meaning: string };
+
 export type ChatMessage = {
+  words?: Word[];
   messageId: string;
   mood?: Mood | null;
   role: 'user' | 'assistant';
@@ -19,11 +35,12 @@ export type RetentionNudge = {
 };
 
 export type Conversation = {
+  vocabulary?: WordSummary;
   relationship: Relationship;
   practiced: number;
   scene: SceneKey | null;
   sessionId: string;
-  prefs: { mood: boolean; greetings: boolean };
+  prefs: { mood: boolean; greetings: boolean; autoWords?: boolean; reuseWords?: boolean };
   welcome: { day: string; text: string; share?: {
     title: string; text: string; number: number | null;
   } | null } | null;
@@ -52,6 +69,7 @@ export type Moment = {
   text?: string; reply?: string; level?: number; seconds?: number; turns?: number;
 };
 export type VoiceTurn = {
+  words?: (Word & { messageId: string })[];
   turnId: string; userTranscript: string; assistantReply: string; translation: string;
   engine: ChatMessage['engine']; mood?: Mood | null; correction?: ChatMessage['correction'];
 };

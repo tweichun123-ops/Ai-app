@@ -188,7 +188,25 @@
 }
 ```
 
-移动端仅提交最终转写。isFinal 为 false 时仅确认收到，不写入历史、不计分、不调用模型。最终结果在 data.turn 中返回 userTranscript、assistantReply、translation、correction、mood 和 engine。新轮次还返回 data.newVocab。过期通话或同一轮次编号对应不同文本会返回 409。
+移动端仅提交最终转写。isFinal 为 false 时仅确认收到，不写入历史、不计分、不调用模型。最终结果在 data.turn 中返回 userTranscript、assistantReply、translation、correction、mood 和 engine。新轮次和同编号重试均返回 data.newVocab，与 data.turn.words 一致。过期通话或同一轮次编号对应不同文本会返回 409。
+
+### 生词本与自动释义
+
+聊天消息的 `words` 优先展示本轮复用词、到期词和本句释义。每项包含 key、term、lang、type、meaning。通话词条还带原消息 messageId。聊天响应的 `vocabulary` 包含已收录键 saved 和到期数 due。向 chat/preferences 提交布尔值 autoWords 可调整默认展开方式。
+
+`POST /api/users/{user_id}/chat/vocabulary` 要求账号登录令牌与当前**聊天** sessionId（通话时也使用聊天 ID）。请求字段如下。
+
+| op | 附加字段 | 行为 |
+| --- | --- | --- |
+| list | 无 | 读取全部词条和本地日期 |
+| save | key、messageId | 服务端从当前账号原消息核对词条，重复保存不重置进度 |
+| custom | lang、term、meaning | 手动添加 en、ja、ko 词条，词语最多 60 字，释义最多 120 字 |
+| review | key、known | true 顺延到期日，false 重置间隔并排到队尾。未到期时不变 |
+| remove | key | 删除词条及原句和进度 |
+
+save 只返回 saved、due。其余操作另返回 today、items，修改后还可返回按消息编号索引的 hints 以刷新历史词卡。每个词条包含 example、stage 和 next。生词本保存在 accounts.chat 的 wordbook 字段，旧账号默认空。只有主动收录才会保存到生词本，生词本中的原句、释义和复习进度不作为模型提示。原有聊天历史和用户显式保存的记忆仍按原规则处理。
+
+词条可带 origin（context 表示语境规则，ai 表示经原句匹配的模型释义，book 表示此前保存的释义）和 due。内置本地模型只对有候选义的词做单项选择，最多多一次本地请求，超时 3 秒。外部模型可在一次对话响应内附加 glosses，每项包含 source（user 或 reply）、term、meaning。只持久化通过检查的词条到对应消息。chat/preferences 的布尔字段 reuseWords 独立于自动释义，默认开启。模型仅可收到当前语种的一个到期内置词作为复用建议，手动词条和词表外表达不参与主动提示。只有回复实际命中时记录 practiceKey 和该词的 lastUsed。
 
 ## 10) 远程推送订阅
 

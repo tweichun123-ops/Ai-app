@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WordHints } from '../components/WordBook';
 import { AppleButton } from '../components/AppleButton';
 import { Character } from '../components/Character';
 import { SceneBackdrop } from '../components/Scenery';
@@ -47,6 +48,11 @@ export function VoiceCallScreen({ route, navigation }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [mouth, setMouth] = useState<Mouth>('rest');
   const [partial, setPartial] = useState('');
+  const [saved, setSaved] = useState<string[]>([]);
+  const [autoWords, setAutoWords] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [wordError, setWordError] = useState('');
+  const thread = useRef<ScrollView>(null);
   const [turn, setTurn] = useState<VoiceTurn>();
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
@@ -234,14 +240,30 @@ export function VoiceCallScreen({ route, navigation }: Props) {
     }
   }
 
+  async function saveWord(key: string) {
+    const source = turn?.words?.find(word => word.key === key);
+    if (!source || saving) return;
+    setSaving(true);
+    setWordError('');
+    try {
+      setSaved((await api.saveWord(chatId, source.messageId, key)).saved);
+    } catch (e) {
+      setWordError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function connect(withMic: boolean) {
     if (current.current !== 'idle') return;
     transition('joining');
     setError('');
     const rev = revision.current;
     try {
-      const { sessionId } = await api.connect(chatId);
+      const { sessionId, saved, autoWords } = await api.connect(chatId);
       if (closed.current) { await api.hangUp(sessionId); return; }
+      setAutoWords(autoWords !== false);
+      setSaved(saved || []);
       session.current = sessionId;
       const since = Date.now();
       timer.current = setInterval(() => setSeconds(Math.floor((Date.now() - since) / 1000)), 1000);
@@ -323,12 +345,14 @@ export function VoiceCallScreen({ route, navigation }: Props) {
           <View style={{ width: 36 }} />
         </View>
 
-        <ScrollView contentContainerStyle={s.thread} keyboardShouldPersistTaps="handled">
-          <View style={s.auraStage}>
+        <ScrollView ref={thread} onContentSizeChange={() => {
+          if (turn && !partial) thread.current?.scrollToEnd({ animated: false });
+        }} contentContainerStyle={s.thread} keyboardShouldPersistTaps="handled">
+          <View style={turn ? s.mini : s.auraStage}>
             <Animated.View
               pointerEvents="none"
               style={[
-                s.auraRing,
+                s.auraRing, turn && s.mini,
                 {
                   opacity: ring1.interpolate({ inputRange: [0, 1], outputRange: [0.42, 0] }),
                   transform: [{ scale: ring1.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.24] }) }],
@@ -338,19 +362,19 @@ export function VoiceCallScreen({ route, navigation }: Props) {
             <Animated.View
               pointerEvents="none"
               style={[
-                s.auraRing,
+                s.auraRing, turn && s.mini,
                 {
                   opacity: ring2.interpolate({ inputRange: [0, 1], outputRange: [0.34, 0] }),
                   transform: [{ scale: ring2.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.24] }) }],
                 },
               ]}
             />
-            <Animated.View style={[s.art, { transform: [{ scale: portraitScale }] }]}>
+            <Animated.View style={[s.art, turn && s.mini, { transform: [{ scale: portraitScale }] }]}>
               <Character profile={profile!} outfit={route.params.outfit} mouth={mouth} mood={turn?.mood} listening={phase === 'listening'} />
             </Animated.View>
           </View>
 
-          <View style={s.statusCluster}>
+          <View style={[s.statusCluster, turn && { flexDirection: 'row' }]}>
             <View style={[s.phasePill, voicing && s.phasePillActive]}>
               <Text accessibilityLiveRegion="polite" style={[s.phase, voicing && s.phaseActive]}>
                 {phases[phase]}
@@ -385,6 +409,9 @@ export function VoiceCallScreen({ route, navigation }: Props) {
               {!!turn.correction && <Text style={s.correct}>建议说  {turn.correction.corrected}</Text>}
               <Text style={s.subtitle}>{turn.assistantReply}</Text>
               <Text style={s.note}>{turn.translation}</Text>
+              <WordHints key={turn.turnId} compact={!autoWords} words={turn.words || []} saved={saved} busy={saving}
+                save={word => saveWord(word.key)} />
+              {!!wordError && <Text style={s.problem}>{wordError}</Text>}
               {turn.engine === 'fallback' && <Text style={s.meta}>离线回复</Text>}
             </View>
           )}
@@ -473,6 +500,7 @@ const s = StyleSheet.create({
   title: { fontFamily: fonts.serif, fontSize: 19, fontWeight: '600', color: colors.ink },
   meta: { ...typography.caption, fontSize: 12, fontVariant: ['tabular-nums'] },
   thread: { paddingVertical: 14, paddingHorizontal: 22, alignItems: 'center', gap: 14 },
+  mini: { width: 86, height: 110, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
   auraStage: { position: 'relative', width: 240, height: 300, alignItems: 'center', justifyContent: 'center' },
   auraRing: {
     position: 'absolute',

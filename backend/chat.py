@@ -14,7 +14,9 @@ import companion
 import growth
 import hero
 import life
+import practice
 import storage
+import vocabulary
 from models import generate_id, now_iso
 
 STAGES = [(0, "初识"), (10, "熟悉"), (30, "默契"), (80, "知心"), (180, "挚友")]
@@ -135,12 +137,29 @@ def send(state, persona, body, user_id=None):
     recent = messages[state["contextStart"]:][-8:]
     notes = relevant_notes(state["memories"], text)
     mood = companion.detect(text) if state["prefs"]["mood"] else None
-    reply, translation, fix, engine = activity.answer(text, status, persona.language) or coach.respond(
-        persona, text, notes, recent, tone, len(messages) // 2, body.get("useModel") is True, mood)
+    activity_reply = activity.answer(text, status, persona.language)
+    use_model = body.get("useModel") is True
+    suggestion = None
+    if activity_reply:
+        reply, translation, fix, engine = activity_reply
+        glosses = {}
+    else:
+        if not mood and not coach.asks_about_memory(text):
+            suggestion = practice.choose(state, persona.language, text, today(state.get("tzOffset", 480)),
+                                         use_model and coach.provider() is not None)
+        reply, translation, fix, engine, glosses = coach.respond(
+            persona, text, notes, recent, tone, len(messages) // 2, use_model, mood, suggestion)
     user = dict(messageId=generate_id("msg"), role="user", text=text, clientId=turn_id,
                 createdAt=now_iso(), correction=fix, mood=mood)
     assistant = dict(messageId=generate_id("msg"), role="assistant", text=reply, translation=translation,
                      createdAt=now_iso(), engine=engine)
+    for source, message in (("user", user), ("reply", assistant)):
+        checked = vocabulary.checked_glosses(glosses.get(source), message["text"], persona.language[:2])
+        if checked:
+            message["glosses"] = checked
+    if suggestion and any(w["key"] == suggestion["key"] for w in vocabulary.extract(reply)):
+        assistant["practiceKey"] = suggestion["key"]
+        state["wordbook"][suggestion["key"]]["lastUsed"] = assistant["createdAt"]
     messages.extend([user, assistant])
     if len(messages) > MAX_TURNS * 2 + 1:
         del messages[1:3]
@@ -163,8 +182,12 @@ def send(state, persona, body, user_id=None):
 _user_locks = [threading.RLock() for _ in range(128)]
 
 
+def user_lock(user_id):
+    return _user_locks[hash(user_id) % len(_user_locks)]
+
+
 def handle(user, persona, worn, action, body):
-    with _user_locks[hash(user.user_id) % len(_user_locks)]:
+    with user_lock(user.user_id):
         if action != "journey":
             return _handle(user, persona, worn, action, body)
         with storage.transaction() as db:
@@ -191,6 +214,19 @@ def _handle(user, persona, worn, action, body):
         if type(offset) is int and -720 <= offset <= 840:
             state["tzOffset"] = offset
     current_day = today(state.get("tzOffset", 480))
+    if action == "vocabulary":
+        if body.get("sessionId") != state["sessionId"]:
+            return 409, {"message": "请先打开当前聊天"}
+        try:
+            result = vocabulary.change(state, body, current_day)
+        except ValueError as error:
+            return 400, {"message": str(error)}
+        if body.get("op") != "list":
+            storage.save_chat(user.user_id, state)
+            if body.get("op") != "save":
+                result["hints"] = {m["messageId"]: vocabulary.annotate(m, state["wordbook"], current_day)
+                                   for m in state["messages"]}
+        return 200, {"data": result}
     companion.initialize(state)
     record = hero.current(state, persona)
     phase = album.relationship(record)
@@ -219,13 +255,22 @@ def _handle(user, persona, worn, action, body):
     bond = progress(state)
     if action != "session":
         storage.save_chat(user.user_id, state)
+    messages = []
+    for m in state["messages"]:
+        item = dict(m, words=vocabulary.annotate(m, state.get("wordbook", {}), current_day))
+        item.pop("glosses", None)
+        messages.append(item)
+    if action == "send":
+        by_id = {m["messageId"]: m for m in messages}
+        extra = {name: by_id[m["messageId"]] for name, m in extra.items()}
     config = coach.provider()
     pacing_guard = analytics.variant(user.user_id, "date_pacing_guard") == "treatment"
     return 200, {"data": {
         **extra, "userId": user.user_id, "sessionId": state["sessionId"], "createdAt": state["createdAt"],
         "companion": {"name": persona.avatar_name, "language": persona.language,
                       "personaId": persona.persona_id, "accent": persona.accent, "worn": worn},
-        "messages": state["messages"], "memories": state["memories"], "bond": {**bond, "gain": gain},
+        "messages": messages, "memories": state["memories"],
+        "vocabulary": vocabulary.summary(state, current_day), "bond": {**bond, "gain": gain},
         "practiced": sum(item["completed"] for item in state.get("journeys", {}).values()),
         "scene": hero.current(state, persona).get("scene"),
         "relationship": extra.get("growth", {}).get("relationship", phase),
