@@ -269,7 +269,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _read_json(self) -> dict:
+    def _read_body(self) -> bytes:
         raw_len = self.headers.get("Content-Length", "0")
         try:
             length = int(raw_len)
@@ -279,10 +279,12 @@ class JsonHandler(BaseHTTPRequestHandler):
             raise ValueError("invalid_content_length")
         if length > MAX_REQUEST_BODY_BYTES:
             raise PayloadTooLargeError("请求体过大")
-        if length == 0:
+        return self.rfile.read(length) if length else b""
+
+    def _read_json(self) -> dict:
+        if not self._raw_body:
             return {}
-        raw = self.rfile.read(length)
-        body = json.loads(raw.decode("utf-8"))
+        body = json.loads(self._raw_body.decode("utf-8"))
         return body if isinstance(body, dict) else {}
 
     @staticmethod
@@ -394,6 +396,10 @@ class JsonHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         try:
+            # Consume bounded POST bytes before early 403/404 responses. On
+            # Windows closing with unread input can reset the connection.
+            # JSON decoding still happens in each handler after its auth checks.
+            self._raw_body = self._read_body()
             if path == "/api/auth/send-code":
                 return self.handle_send_code()
             if path == "/api/auth/login":

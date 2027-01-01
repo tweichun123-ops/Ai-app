@@ -1,6 +1,7 @@
 """Bilingual practice with an optional server-side Chat Completions provider."""
 import companion
 import vocabulary
+from practice import FOLLOWUPS
 from lexicon import CHOICES
 import json
 import os
@@ -354,5 +355,8 @@ def respond(persona, text, memories, history, stage, turns, use_model, mood=None
         reply, translation = MOOD_REPLIES_KO[mood]
     else:
         line = practice and practice["line"]
+        if not line and local_glosses:
+            word = local_glosses["user"][0]
+            line = FOLLOWUPS.get((word["term"], word["meaning"]))
         reply, translation = line or local_reply(persona, text, memories, turns)
     return reply, translation, correction_for_lang(text, persona.language), "fallback" if use_model else "offline", local_glosses

@@ -3,6 +3,22 @@ import re
 
 from vocabulary import FORMS, extract, normalize
 
+# If local dialogue echoes the user's sentence but the sense selector worked,
+# continue the topic with a question instead of repeating the generic opener.
+FOLLOWUPS = {
+    ("bank", "河岸"): ("What could you see across the water?", "你往水对岸望去，能看到什么？"),
+    ("bank", "银行"): ("How did it go? Was there a long wait?", "顺利吗？排队等了很久吗？"),
+    ("date", "约会"): ("What part of it stood out to you?", "哪一刻让你印象最深？"),
+    ("date", "日期"): ("Is there a particular day you have in mind?", "你心里有个特定的日子吗？"),
+    ("light", "重量轻的"): ("Does that make it easier to carry?", "这样是不是更好带了？"),
+    ("light", "光线"): ("What did the colors look like?", "当时是什么样的色彩？"),
+    ("甘い", "味道甜的"): ("どんな味が好き？", "你喜欢什么样的味道？"),
+    ("高い", "价格高，贵"): ("どのくらいなら、ちょうどいいと思う？", "你觉得多少钱比较合适？"),
+    ("밤", "夜晚"): ("그 시간엔 보통 뭘 해?", "那个时间你一般做什么？"),
+    ("밤", "栗子"): ("어떻게 먹는 게 제일 좋아?", "你最喜欢怎么吃？"),
+}
+
+
 # Each line contains its target expression and stays within one topic.
 TOPICS = {
     "en:serendipity": (r"\b(by chance|accidentally|unexpected|coincidence|stumbled upon|by accident)\b|偶遇|意外发现",

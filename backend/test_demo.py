@@ -159,7 +159,7 @@ class DemoTest(unittest.TestCase):
         first_path = self.user
         self.phone = "10000000002"
         self.login()
-        for action in ("messages", "remember", "forget", "clear"):
+        for action in ("messages", "remember", "forget", "clear", "vocabulary"):
             self.request(first_path + "/chat/" + action, {}, 403)
         self.request(first_path + "/chat/session", status=403)
         self.assertEqual(self.chat("start", {})["bond"]["points"], 0)
@@ -528,6 +528,10 @@ class DemoTest(unittest.TestCase):
             turn = self.chat("messages", dict(text="I went to the bank.", useModel=True))
             self.assertEqual(turn["assistantMessage"]["engine"], "fallback")
             self.assertEqual(turn["userMessage"]["words"][0]["meaning"], "银行")
+            self.assertIn("long wait", turn["assistantMessage"]["text"])
+            complete.side_effect = ["B", json.dumps(dict(reply=sentence + " Yes!", translation="好的"))]
+            turn = self.chat("messages", dict(text=sentence, useModel=True))
+            self.assertIn("across the water", turn["assistantMessage"]["text"])
 
     def test_short_korean_words_and_whole_sentence_guard(self):
         self.assertEqual(app.vocabulary.extract("정말 눈물이 나서 말없이 차분해졌어"), [])
